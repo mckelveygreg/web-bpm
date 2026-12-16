@@ -55,6 +55,7 @@ export default function RealtimeChart({
           {
             data: xData,
             scaleType: "linear",
+            tickMinStep: 1, // labels are whole seconds
             valueFormatter: (v: number) => `${Math.round(v)}s`,
           },
         ]}

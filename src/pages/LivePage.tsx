@@ -22,15 +22,17 @@ export default function LivePage({ onNotice }: LivePageProps) {
   const metronome = useMetronome();
   const pip = usePictureInPicture();
 
-  // Keep PiP canvas in sync with live BPM state
-  pip.update({
-    bpm: session.currentBpm,
-    isStable: session.isStable,
-    audioLevel: session.audioLevel,
-  });
   const [targetBpm, setTargetBpmLocal] = useState<number | null>(() => {
     const stored = localStorage.getItem("targetBpm");
     return stored ? parseInt(stored, 10) : null;
+  });
+
+  // Keep PiP canvas in sync with live BPM state
+  pip.update({
+    bpm: session.currentBpm,
+    targetBpm,
+    isStable: session.isStable,
+    audioLevel: session.audioLevel,
   });
 
   const setTargetBpm = useCallback(
@@ -96,6 +98,7 @@ export default function LivePage({ onNotice }: LivePageProps) {
       <BpmDisplay
         isActive={session.isActive}
         bpm={session.currentBpm}
+        targetBpm={targetBpm}
         isStable={session.isStable}
         audioLevel={session.audioLevel}
       />

@@ -1,10 +1,12 @@
 import { Box, LinearProgress, Typography } from "@mui/material";
 import { keyframes } from "@emotion/react";
 import { beatStatus } from "../beat-status";
+import { driftFrom } from "../drift";
 
 interface BpmDisplayProps {
   isActive: boolean;
   bpm: number | null;
+  targetBpm: number | null;
   isStable: boolean;
   audioLevel: number;
 }
@@ -14,13 +16,22 @@ const pulse = keyframes`
   50% { transform: scale(1.02); }
 `;
 
+const bigNumber = {
+  fontSize: "4.5rem",
+  fontWeight: 700,
+  lineHeight: 1,
+  fontVariantNumeric: "tabular-nums",
+};
+
 export default function BpmDisplay({
   isActive,
   bpm,
+  targetBpm,
   isStable,
   audioLevel,
 }: BpmDisplayProps) {
   const { color, label } = beatStatus(bpm, isStable);
+  const drift = driftFrom(bpm, targetBpm);
 
   return (
     <Box
@@ -32,25 +43,34 @@ export default function BpmDisplay({
         py: 1,
       }}
     >
-      <Typography
-        variant="h1"
-        sx={{
-          fontSize: "4.5rem",
-          fontWeight: 700,
-          lineHeight: 1,
-          color: bpm ? "text.primary" : "text.disabled",
-          animation: bpm ? `${pulse} 1s ease-in-out infinite` : "none",
-          fontVariantNumeric: "tabular-nums",
-        }}
-      >
-        {bpm !== null ? bpm.toFixed(1) : "—"}
-      </Typography>
-      <Typography
-        variant="h6"
-        sx={{ color: "text.secondary", letterSpacing: 2, mt: 0.5 }}
-      >
-        BPM
-      </Typography>
+      <Box sx={{ display: "flex", gap: 3, textAlign: "center" }}>
+        <Box>
+          <Typography
+            variant="h1"
+            sx={{
+              ...bigNumber,
+              color: bpm ? "text.primary" : "text.disabled",
+              animation: bpm ? `${pulse} 1s ease-in-out infinite` : "none",
+            }}
+          >
+            {bpm !== null ? bpm.toFixed(1) : "—"}
+          </Typography>
+          <Typography
+            variant="h6"
+            sx={{ color: "text.secondary", letterSpacing: 2, mt: 0.5 }}
+          >
+            BPM
+          </Typography>
+        </Box>
+        {drift && (
+          <Box sx={{ color: drift.color, minWidth: 100 }}>
+            <Typography sx={bigNumber}>{drift.amount}</Typography>
+            <Typography variant="h6" sx={{ mt: 0.5 }}>
+              {drift.label}
+            </Typography>
+          </Box>
+        )}
+      </Box>
       <Box
         sx={{
           display: "flex",
