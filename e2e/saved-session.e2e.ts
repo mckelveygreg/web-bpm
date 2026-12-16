@@ -125,22 +125,106 @@ test("a session saved before the redesign opens with everything it had", async (
   await expect(strip(page)).toHaveAttribute("aria-valuetext", "1:00, 113 BPM, target 112");
 });
 
-test("stars and deletes in the list last", async ({ page }) => {
-  await store(page, [oldSession, { ...oldSession, id: "older", name: "Porch", createdAt: new Date(2026, 3, 1) }]);
+const openSessions = async (page: Page) => {
   await page.goto("./");
   await page.getByRole("button", { name: "Sessions" }).click();
+};
+const row = (page: Page, name: string) => page.getByRole("listitem").filter({ hasText: name });
 
-  const row = (name: string) => page.getByRole("listitem").filter({ hasText: name });
-  await row("Porch").getByRole("button", { name: "Star" }).click();
-  await row("Barn dance").getByRole("button", { name: "Delete" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Keep" }).click();
-  await expect(row("Barn dance")).toBeVisible();
-  await row("Barn dance").getByRole("button", { name: "Delete" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Delete" }).click();
-  await expect(row("Barn dance")).toBeHidden();
-
-  await page.reload();
+test("a name, notes and a star given to a recorded session last, and its audio still plays", async ({ page }) => {
+  await playRisingBand(page, 117);
+  await listenToPlayback(page);
+  await page.goto("./");
+  await page.getByRole("button", { name: "Start" }).click();
+  await expect(page.getByText("0:20")).toBeVisible({ timeout: 40_000 });
+  await page.getByRole("button", { name: "Stop", exact: true }).click();
+  await expect(page.getByText(/^Session saved/)).toBeVisible();
   await page.getByRole("button", { name: "Sessions" }).click();
+  await page.getByText(/^11[67] BPM$/).click();
+
+  // Edited while it plays, which carries on.
+  await page.getByRole("button", { name: "Play" }).click();
+  await expect.poll(() => moment(page)).toBeGreaterThanOrEqual(1);
+  await page.getByRole("button", { name: "Name and notes" }).click();
+  await expect(page.getByRole("textbox")).toHaveCount(2);
+  await page.getByRole("textbox", { name: "Name" }).fill("Porch");
+  await page.getByRole("textbox", { name: "Notes" }).fill("Rushed the bridge");
+  await page.getByRole("button", { name: "Done" }).click();
+  await page.getByRole("button", { name: "Star" }).click();
+  expect(await isPlaying(page)).toBe(true);
+  expect(await moment(page)).toBeGreaterThanOrEqual(1);
+
+  await page.getByRole("button", { name: "Sessions" }).click();
+  await expect(row(page, "Porch").getByText("Starred")).toBeVisible();
+
+  await openSessions(page);
+  await expect(row(page, "Porch").getByText("Starred")).toBeVisible();
+  await row(page, "Porch").click();
+  await expect(page.getByText("Rushed the bridge")).toBeVisible();
+  await expect(page.getByText(/^11[67] BPM$/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Starred" })).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: "Play" }).click();
+  await expect.poll(() => moment(page)).toBeGreaterThanOrEqual(1);
+  expect(await isPlaying(page)).toBe(true);
+});
+
+test("edits made all at once are all kept, with everything the session had", async ({ page }) => {
+  await store(page, [oldSession]);
+  await openSessions(page);
+  await row(page, "Barn dance").click();
+  await page.getByRole("button", { name: "Name and notes" }).click();
+
+  // In one go, without giving storage a chance to finish any of them, and then leaving.
+  await page.evaluate(() => {
+    const type = (field: HTMLInputElement | HTMLTextAreaElement, words: string) => {
+      Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field), "value")!.set!.call(field, words);
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+    };
+    const press = (words: string) =>
+      [...document.querySelectorAll("button")].find((button) => button.textContent === words)!.click();
+    type(document.querySelector("input")!, "Porch");
+    type(document.querySelector("textarea")!, "Better");
+    press("Star");
+    press("Sessions");
+  });
+  await expect(row(page, "Porch").getByText("Starred")).toBeVisible();
+
+  await openSessions(page);
+  await row(page, "Porch").click();
+  for (const words of ["Better", "The Old Mill", "Old-time", "114 BPM", "Target 112"]) {
+    await expect(page.getByText(words)).toBeVisible();
+  }
+});
+
+test("a session is deleted from inside it, once that is confirmed", async ({ page }) => {
+  await store(page, [oldSession, { ...oldSession, id: "older", name: "Porch", createdAt: new Date(2026, 3, 1) }]);
+  await openSessions(page);
+  await expect(page.getByRole("listitem").getByRole("button")).toHaveCount(2);
+  await row(page, "Barn dance").click();
+
+  await page.getByRole("button", { name: "Delete" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Keep" }).click();
+  await expect(strip(page)).toBeVisible();
+  await page.getByRole("button", { name: "Delete" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Delete" }).click();
+  await expect(row(page, "Porch")).toBeVisible();
+  await expect(row(page, "Barn dance")).toBeHidden();
+
+  await openSessions(page);
   await expect(page.getByRole("listitem")).toHaveCount(1);
-  await expect(row("Porch").getByRole("button", { name: "Starred" })).toHaveAttribute("aria-pressed", "true");
+});
+
+test("the controls inside a session fit a small screen", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 600 });
+  await store(page, [{ ...oldSession, starred: true }]);
+  await openSessions(page);
+  await row(page, "Barn dance").click();
+  for (const name of ["Name and notes", "Starred", "Delete"]) {
+    await expect(page.getByRole("button", { name })).toBeInViewport({ ratio: 1 });
+  }
+  await page.getByRole("button", { name: "Name and notes" }).click();
+  for (const field of ["Name", "Notes"]) {
+    await expect(page.getByRole("textbox", { name: field })).toBeInViewport({ ratio: 1 });
+  }
+  await expect(page.getByRole("button", { name: "Done" })).toBeInViewport({ ratio: 1 });
 });

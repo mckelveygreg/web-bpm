@@ -4,13 +4,6 @@ import { useAudioRecorder } from "./useAudioRecorder";
 import { saveSession } from "../services/db";
 import type { BpmDataPoint, Session } from "../types";
 
-export interface SessionMetadata {
-  name: string;
-  venue: string;
-  genre: string;
-  notes: string;
-}
-
 export interface UseSessionReturn {
   currentBpm: number | null;
   isStable: boolean;
@@ -27,8 +20,6 @@ export interface UseSessionReturn {
   setListensWhenHidden: (listens: boolean) => void;
   elapsed: number;
   isRecordingAudio: boolean;
-  metadata: SessionMetadata;
-  setMetadata: React.Dispatch<React.SetStateAction<SessionMetadata>>;
   start: (recordAudio: boolean) => Promise<void>;
   stop: () => Promise<Session>;
 }
@@ -43,22 +34,12 @@ export function useSession(): UseSessionReturn {
   const [isStarting, setIsStarting] = useState(false);
   const [isStopping, setIsStopping] = useState(false);
   const [elapsed, setElapsed] = useState(0);
-  const [metadata, setMetadata] = useState<SessionMetadata>({
-    name: "",
-    venue: "",
-    genre: "",
-    notes: "",
-  });
 
   const startTimeRef = useRef(0);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const sessionIdRef = useRef("");
   const recordAudioRef = useRef(false);
   const wakeLockRef = useRef<WakeLockSentinel | null>(null);
-  const metadataRef = useRef(metadata);
-  useEffect(() => {
-    metadataRef.current = metadata;
-  }, [metadata]);
 
   useEffect(() => {
     return () => {
@@ -112,13 +93,12 @@ export function useSession(): UseSessionReturn {
 
     // Taken before the first await: a new session can begin while this one is
     // still closing, and from then on the refs belong to the new one.
-    const md = metadataRef.current;
     const session: Session = {
       id: sessionIdRef.current,
-      name: md.name || `Session ${new Date().toLocaleDateString()}`,
-      venue: md.venue,
-      genre: md.genre,
-      notes: md.notes,
+      name: `Session ${new Date().toLocaleDateString()}`,
+      venue: "",
+      genre: "",
+      notes: "",
       createdAt: new Date(startTimeRef.current),
       duration: Date.now() - startTimeRef.current,
       bpmTimeSeries: getTimeSeries(),
@@ -156,8 +136,6 @@ export function useSession(): UseSessionReturn {
     setListensWhenHidden: bpm.setListensWhenHidden,
     elapsed,
     isRecordingAudio: recorder.isRecording,
-    metadata,
-    setMetadata,
     start,
     stop,
   };

@@ -3,11 +3,9 @@ import ConfirmDialog from "../components/ConfirmDialog";
 import PosterWord from "../components/PosterWord";
 import { formatClock } from "../format-clock";
 import {
-  deleteSession,
   deleteUnstarredSessions,
   getAllSessions,
   getSessionsStorageBreakdown,
-  toggleSessionStarred,
 } from "../services/db";
 import { givenName, sessionDate, sessionTempo } from "../session-summary";
 import { TRACE_HEIGHT, TRACE_WIDTH, tempoTrace } from "../tempo-trace";
@@ -23,19 +21,16 @@ function formatBytes(bytes: number): string {
 interface RowProps {
   session: Session;
   onView: (id: string) => void;
-  onToggleStar: (id: string) => void;
-  onDelete: (id: string) => void;
 }
 
-const Row = memo(function Row({ session, onView, onToggleStar, onDelete }: RowProps) {
-  const { id, starred = false } = session;
+const Row = memo(function Row({ session, onView }: RowProps) {
   const tempo = useMemo(() => sessionTempo(session), [session]);
   const trace = useMemo(() => tempoTrace(session.bpmTimeSeries), [session]);
   const name = givenName(session);
 
   return (
     <li className={styles.row}>
-      <button type="button" className={`poster-button ${styles.open}`} onClick={() => onView(id)}>
+      <button type="button" className={`poster-button ${styles.open}`} onClick={() => onView(session.id)}>
         <span className={styles.tempo}>
           {tempo === null ? <span className={styles.none}>No steady tempo</span> : <>{tempo} <span className="visually-hidden">BPM</span></>}
         </span>
@@ -51,22 +46,12 @@ const Row = memo(function Row({ session, onView, onToggleStar, onDelete }: RowPr
           {name && <span className={styles.name}>{name}</span>}
           <span>{sessionDate(session)}</span>
         </span>
+        <span className={`${styles.facts} ${styles.more}`}>
+          <span>{formatClock(session.duration)}</span>
+          {session.audioBlob && <span>Audio</span>}
+          {session.starred && <span className={styles.end}>Starred</span>}
+        </span>
       </button>
-      <div className={styles.actions}>
-        <span>{formatClock(session.duration)}</span>
-        {session.audioBlob && <span>Audio</span>}
-        <button
-          type="button"
-          className={`poster-button ${styles.end}`}
-          aria-pressed={starred}
-          onClick={() => onToggleStar(id)}
-        >
-          {starred ? "Starred" : "Star"}
-        </button>
-        <button type="button" className="poster-button" onClick={() => onDelete(id)}>
-          Delete
-        </button>
-      </div>
     </li>
   );
 });
@@ -80,8 +65,8 @@ export default function SessionsPage({ onViewSession }: SessionsPageProps) {
   const [sessions, setSessions] = useState<Session[] | null>(null);
   const [totalBytes, setTotalBytes] = useState(0);
   const [hasFailed, setHasFailed] = useState(false);
-  /** What to delete once it is confirmed: one session, or every unstarred one. */
-  const [deleting, setDeleting] = useState<string | "unstarred" | null>(null);
+  /** What to delete once it is confirmed. */
+  const [deleting, setDeleting] = useState<"unstarred" | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -98,17 +83,8 @@ export default function SessionsPage({ onViewSession }: SessionsPageProps) {
     void load();
   }, [load]);
 
-  const toggleStar = useCallback(
-    async (id: string) => {
-      await toggleSessionStarred(id);
-      await load();
-    },
-    [load],
-  );
-
   const confirmDelete = async () => {
-    if (deleting === "unstarred") await deleteUnstarredSessions();
-    else if (deleting) await deleteSession(deleting);
+    await deleteUnstarredSessions();
     setDeleting(null);
     await load();
   };
@@ -130,13 +106,7 @@ export default function SessionsPage({ onViewSession }: SessionsPageProps) {
       ) : (
         <ul className={styles.list}>
           {sessions.map((session) => (
-            <Row
-              key={session.id}
-              session={session}
-              onView={onViewSession}
-              onToggleStar={toggleStar}
-              onDelete={setDeleting}
-            />
+            <Row key={session.id} session={session} onView={onViewSession} />
           ))}
         </ul>
       )}
@@ -158,11 +128,7 @@ export default function SessionsPage({ onViewSession }: SessionsPageProps) {
 
       {deleting && (
         <ConfirmDialog
-          question={
-            deleting === "unstarred"
-              ? `Delete ${unstarred} unstarred session${unstarred === 1 ? "" : "s"} for good?`
-              : "Delete this session for good?"
-          }
+          question={`Delete ${unstarred} unstarred session${unstarred === 1 ? "" : "s"} for good?`}
           action="Delete"
           onConfirm={confirmDelete}
           onCancel={() => setDeleting(null)}

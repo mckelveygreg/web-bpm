@@ -10,7 +10,7 @@ export function sessionTempo({ bpmTimeSeries }: Pick<Session, "bpmTimeSeries">):
 
 /** The name someone gave it, or null when it only has the date it was saved under. */
 export function givenName({ name }: Pick<Session, "name">): string | null {
-  return /^(Session [\d\s./-]*)?$/.test(name.trim()) ? null : name;
+  return /^(Session \d+[\s./-]+\d+[\s./-]+\d+[\s./-]*)?$/.test(name.trim()) ? null : name;
 }
 
 export function sessionDate({ createdAt }: Pick<Session, "createdAt">): string {

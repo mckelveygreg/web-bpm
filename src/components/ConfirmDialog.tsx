@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useModal } from "../hooks/useModal";
 import styles from "./ConfirmDialog.module.css";
 
 interface ConfirmDialogProps {
@@ -12,13 +12,7 @@ interface ConfirmDialogProps {
 
 /** Asks before something that can't be undone. It is open for as long as it is rendered. */
 export default function ConfirmDialog({ question, action, onConfirm, onCancel }: ConfirmDialogProps) {
-  const dialogRef = useRef<HTMLDialogElement>(null);
-
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    dialog?.showModal();
-    return () => dialog?.close();
-  }, []);
+  const dialogRef = useModal();
 
   return (
     <dialog

@@ -1,0 +1,49 @@
+/* At the top, clear of the on-screen keyboard. */
+.dialog {
+  width: min(520px, calc(100vw - 24px));
+  max-height: calc(100dvh - 24px);
+  margin: 12px auto auto;
+  padding: 16px 16px 12px;
+  border: 0;
+  background: var(--pink);
+  color: var(--oxblood);
+  font: 400 28px/1.2 var(--poster-font);
+  letter-spacing: 0.01em;
+}
+
+.dialog::backdrop {
+  background: rgb(0 0 0 / 0.6);
+}
+
+.dialog form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.dialog input,
+.dialog textarea {
+  display: block;
+  width: 100%;
+  margin-top: 4px;
+  padding: 8px 10px;
+  border: 2px solid var(--oxblood);
+  border-radius: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  resize: none;
+}
+
+.dialog input:focus-visible,
+.dialog textarea:focus-visible {
+  outline: 2px solid var(--oxblood);
+}
+
+/* Two classes, to win over poster-button. */
+.dialog .done {
+  align-self: flex-end;
+  background: var(--oxblood);
+  color: var(--pink);
+}

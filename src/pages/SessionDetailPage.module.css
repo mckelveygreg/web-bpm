@@ -53,3 +53,13 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+.actions {
+  display: flex;
+  padding: 0 6px;
+  font-size: 26px;
+}
+
+.star {
+  margin-left: auto;
+}

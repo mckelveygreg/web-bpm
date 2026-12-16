@@ -1,14 +1,26 @@
 import { useEffect, useMemo, useState } from "react";
+import ConfirmDialog from "../components/ConfirmDialog";
+import NotesDialog from "../components/NotesDialog";
+import type { NoticeContent } from "../components/Notice";
 import PosterWord from "../components/PosterWord";
 import StripPlayer from "../components/StripPlayer";
-import { getSession } from "../services/db";
+import { useSessionEdits } from "../hooks/useSessionEdits";
+import { deleteSession, getSession, type SessionEdits } from "../services/db";
 import { givenName, sessionDate, sessionTempo } from "../session-summary";
 import type { Session } from "../types";
 import styles from "./SessionDetailPage.module.css";
 
-export default function SessionDetailPage({ sessionId }: { sessionId: string }) {
+interface SessionDetailPageProps {
+  sessionId: string;
+  onNotice: (notice: NoticeContent) => void;
+  onDeleted: () => void;
+}
+
+export default function SessionDetailPage({ sessionId, onNotice, onDeleted }: SessionDetailPageProps) {
   const [session, setSession] = useState<Session | null>(null);
   const [isMissing, setIsMissing] = useState(false);
+  const [dialog, setDialog] = useState<"notes" | "delete" | null>(null);
+  const edits = useSessionEdits(sessionId, onNotice);
 
   useEffect(() => {
     getSession(sessionId).then(
@@ -17,12 +29,30 @@ export default function SessionDetailPage({ sessionId }: { sessionId: string }) 
     );
   }, [sessionId]);
 
-  const tempo = useMemo(() => session && sessionTempo(session), [session]);
+  const series = session?.bpmTimeSeries;
+  const tempo = useMemo(() => series && sessionTempo({ bpmTimeSeries: series }), [series]);
 
-  if (!session) {
+  if (!session || tempo === undefined) {
     return <p role="status" className={styles.missing}>{isMissing && "This session can't be opened."}</p>;
   }
 
+  // Changed here as well as in storage: reading it back would bring new audio, and stop the player.
+  const edit = (changes: SessionEdits) => {
+    setSession({ ...session, ...changes });
+    edits.edit(changes);
+  };
+  const confirmDelete = async () => {
+    try {
+      await deleteSession(sessionId);
+      edits.discard();
+      onDeleted();
+    } catch {
+      setDialog(null);
+      onNotice({ message: "Session not deleted. Try again.", kind: "problem" });
+    }
+  };
+
+  const { starred = false } = session;
   const name = givenName(session);
   const place = [session.venue, session.genre].filter(Boolean);
 
@@ -52,7 +82,45 @@ export default function SessionDetailPage({ sessionId }: { sessionId: string }) 
           {session.notes && <p className={styles.notes}>{session.notes}</p>}
         </div>
       )}
+      <div className={styles.actions}>
+        <button type="button" className="poster-button" onClick={() => setDialog("notes")}>
+          Name and notes
+        </button>
+        <button
+          type="button"
+          className={`poster-button ${styles.star}`}
+          aria-pressed={starred}
+          onClick={() => {
+            edit({ starred: !starred });
+            edits.save();
+          }}
+        >
+          {starred ? "Starred" : "Star"}
+        </button>
+        <button type="button" className="poster-button" onClick={() => setDialog("delete")}>
+          Delete
+        </button>
+      </div>
       <StripPlayer session={session} />
+      {dialog === "notes" && (
+        <NotesDialog
+          name={name ?? ""}
+          notes={session.notes}
+          onEdit={edit}
+          onClose={() => {
+            edits.save();
+            setDialog(null);
+          }}
+        />
+      )}
+      {dialog === "delete" && (
+        <ConfirmDialog
+          question="Delete this session for good?"
+          action="Delete"
+          onConfirm={confirmDelete}
+          onCancel={() => setDialog(null)}
+        />
+      )}
     </div>
   );
 }

@@ -23,33 +23,31 @@ afterEach(() => {
   localStorage.clear();
 });
 
-const setDetails = (details: { name?: string; venue?: string }) =>
-  act(async () => session.current.setMetadata((before) => ({ ...before, ...details })));
-
-it("saves the details given before Start and while the microphone permission is pending", async () => {
+it("saves a target set while the microphone permission is pending, and asks for no details", async () => {
   const prompt = await mic.holdPrompt();
-  await setDetails({ name: "Friday practice" });
   let started = Promise.resolve();
   await act(async () => {
     started = session.current.start(true);
   });
-  await setDetails({ venue: "The barn" });
+  act(() => session.current.setTarget(104));
   await prompt.allow();
   await act(() => started);
   await act(() => session.current.stop());
 
   expect(vi.mocked(saveSession).mock.calls[0]![0]).toMatchObject({
-    name: "Friday practice",
-    venue: "The barn",
+    name: expect.stringMatching(/^Session \d/),
+    venue: "",
+    genre: "",
+    notes: "",
+    targetBpm: 104,
   });
 });
 
-it("keeps a stopped session's name when another starts before its audio closes", async () => {
+it("keeps a stopped session apart when another starts before its audio closes", async () => {
   let finishClosing = () => {};
   vi.spyOn(AudioContext.prototype, "close").mockReturnValueOnce(
     new Promise((resolve) => (finishClosing = resolve)),
   );
-  await setDetails({ name: "First set" });
   act(() => session.current.setTarget(120));
   await act(() => session.current.start(true));
   let stopped: Promise<unknown> = Promise.resolve();
@@ -57,7 +55,6 @@ it("keeps a stopped session's name when another starts before its audio closes",
     stopped = session.current.stop();
   });
 
-  await setDetails({ name: "Second set" });
   act(() => session.current.setTarget(90));
   await act(() => session.current.start(true));
   await act(async () => {
@@ -66,9 +63,10 @@ it("keeps a stopped session's name when another starts before its audio closes",
   });
   await act(() => session.current.stop());
 
-  const saved = vi.mocked(saveSession).mock.calls.map(([{ name, targetBpm }]) => ({ name, targetBpm }));
-  expect(saved).toEqual([
-    { name: "First set", targetBpm: 120 },
-    { name: "Second set", targetBpm: 90 },
-  ]);
+  const saved = vi.mocked(saveSession).mock.calls.map(([one]) => one);
+  expect(saved.map(({ targetBpm }) => targetBpm)).toEqual([120, 90]);
+  expect(saved[0]!.id).not.toBe(saved[1]!.id);
+  expect(saved[0]!.audioBlob).toBeTruthy();
+  expect(saved[1]!.audioBlob).toBeTruthy();
+  expect(saved[0]!.audioBlob).not.toBe(saved[1]!.audioBlob);
 });

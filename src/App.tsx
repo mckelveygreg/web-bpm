@@ -35,7 +35,11 @@ export default function App() {
               <SessionsPage onViewSession={setViewSessionId} />
             )}
             {screen === "sessions" && viewSessionId && (
-              <SessionDetailPage sessionId={viewSessionId} />
+              <SessionDetailPage
+                sessionId={viewSessionId}
+                onNotice={setNotice}
+                onDeleted={() => setViewSessionId(null)}
+              />
             )}
             {screen === "tuner" && <TunerPage />}
           </main>

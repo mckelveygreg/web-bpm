@@ -1,12 +1,22 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import App from "./App";
 import { installFakeMicrophone } from "./test/fake-microphone";
 import type { BpmDataPoint, Session } from "./types";
 
 let saved: Session[];
+/** Stands in for running out of space. */
+let isFull = false;
 vi.mock("./services/db", () => ({
+  editSession: async (id: string, edits: Partial<Session>) => {
+    if (isFull) throw new DOMException("", "QuotaExceededError");
+    saved = saved.map((session) => (session.id === id ? { ...session, ...edits } : session));
+  },
+  deleteSession: async (id: string) => {
+    if (isFull) throw new DOMException("", "QuotaExceededError");
+    saved = saved.filter((session) => session.id !== id);
+  },
   getAllSessions: async () => saved,
   getSession: async (id: string) => saved.find((session) => session.id === id),
   getSessionsStorageBreakdown: async () => ({
@@ -40,6 +50,14 @@ class FakeAudio extends EventTarget {
 }
 
 beforeEach(() => {
+  isFull = false;
+  // jsdom has dialogs but can't open them.
+  HTMLDialogElement.prototype.showModal = function () {
+    this.open = true;
+  };
+  HTMLDialogElement.prototype.close = function () {
+    this.open = false;
+  };
   installFakeMicrophone(48000);
   FakeAudio.latest = null;
   vi.stubGlobal("Audio", FakeAudio);
@@ -50,6 +68,8 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  Reflect.deleteProperty(HTMLDialogElement.prototype, "showModal");
+  Reflect.deleteProperty(HTMLDialogElement.prototype, "close");
   Reflect.deleteProperty(URL, "createObjectURL");
   Reflect.deleteProperty(URL, "revokeObjectURL");
   localStorage.clear();
@@ -192,4 +212,84 @@ it("says when a session can't be opened", async () => {
   saved = [];
   await press(/^120 BPM/);
   expect(screen.getByText("This session can't be opened.")).toBeTruthy();
+});
+
+const type = (field: string, value: string) =>
+  act(async () => fireEvent.change(screen.getByRole("textbox", { name: field }), { target: { value } }));
+
+it("shows a name and notes given afterwards, and the name in the list", async () => {
+  await showList(session({ bpmTimeSeries: readings([120]) }));
+  await press(/^120 BPM/);
+  await press("Name and notes");
+  expect(screen.getByRole<HTMLInputElement>("textbox", { name: "Name" }).value).toBe("");
+  expect(screen.queryByRole("textbox", { name: /venue|genre/i })).toBeNull();
+  await type("Name", "Session 3");
+  await type("Notes", "Rushed the bridge");
+  await press("Done");
+  expect(screen.getByRole("heading", { name: "Session 3" })).toBeTruthy();
+  expect(screen.getByText("Rushed the bridge")).toBeTruthy();
+
+  await press("Sessions");
+  expect(screen.getByRole("button", { name: /Session 3/ })).toBeTruthy();
+});
+
+it("shows a star in the list", async () => {
+  await showList(session({ bpmTimeSeries: readings([120]) }));
+  expect(screen.queryByText("Starred")).toBeNull();
+  await press(/^120 BPM/);
+  await press("Star");
+  expect(screen.getByRole("button", { name: "Starred" }).getAttribute("aria-pressed")).toBe("true");
+  await press("Sessions");
+  expect(screen.getByText("Starred")).toBeTruthy();
+});
+
+it("saves what was typed when the app is put away", async () => {
+  await showList(session({ bpmTimeSeries: readings([120]) }));
+  await press(/^120 BPM/);
+  await press("Name and notes");
+  await type("Name", "Porch");
+  await act(async () => window.dispatchEvent(new Event("pagehide")));
+  expect(saved[0]!.name).toBe("Porch");
+});
+
+it("keeps the audio playing through edits", async () => {
+  await showList(session({ bpmTimeSeries: readings([120]), audioBlob: new Blob(["x"]) }));
+  await press(/^120 BPM/);
+  const audio = FakeAudio.latest!;
+  await press("Play");
+  await press("Star");
+  await press("Name and notes");
+  await type("Name", "Porch");
+  await press("Done");
+  expect(FakeAudio.latest).toBe(audio);
+  expect(audio.paused).toBe(false);
+});
+
+it("explains an edit that can't be saved, keeps it, and saves it on leaving", async () => {
+  await showList(session({ bpmTimeSeries: readings([120]) }));
+  await press(/^120 BPM/);
+  isFull = true;
+  await press("Name and notes");
+  await type("Name", "Porch");
+  await press("Done");
+  expect(screen.getByText(/^Changes not saved/)).toBeTruthy();
+  expect(screen.getByRole("heading", { name: "Porch" })).toBeTruthy();
+
+  isFull = false;
+  await press("Sessions");
+  expect(screen.getByRole("button", { name: /Porch/ })).toBeTruthy();
+  expect(screen.queryByText(/^Changes not saved/)).toBeNull();
+});
+
+it("explains a session that can't be deleted, and stays in it", async () => {
+  await showList(session({ bpmTimeSeries: readings([120]) }));
+  await press(/^120 BPM/);
+  isFull = true;
+  await press("Delete");
+  await act(async () =>
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Delete" })),
+  );
+  expect(screen.getByText(/^Session not deleted/)).toBeTruthy();
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(strip()).toBeTruthy();
 });

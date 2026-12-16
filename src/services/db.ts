@@ -49,13 +49,19 @@ export async function deleteSession(id: string): Promise<void> {
   await db.delete("sessions", id);
 }
 
-export async function toggleSessionStarred(id: string): Promise<boolean> {
+/** What can be changed once a session is saved. */
+export type SessionEdits = Partial<Pick<Session, "name" | "notes" | "starred">>;
+
+/**
+ * Changes only what is given. It reads and writes in one transaction, so edits
+ * close together can't undo each other, and one that fails leaves the session as it was.
+ */
+export async function editSession(id: string, edits: SessionEdits): Promise<void> {
   const db = await getDb();
-  const session = await db.get("sessions", id);
-  if (!session) return false;
-  session.starred = !session.starred;
-  await db.put("sessions", session);
-  return session.starred;
+  const tx = db.transaction("sessions", "readwrite");
+  const session = await tx.store.get(id);
+  if (!session) throw new Error("This session is no longer saved");
+  await Promise.all([tx.store.put({ ...session, ...edits }), tx.done]);
 }
 
 export async function deleteUnstarredSessions(): Promise<number> {

@@ -23,7 +23,7 @@
   align-items: center;
   gap: 6px 20px;
   width: 100%;
-  padding: 14px 20px 4px;
+  padding: 14px 20px 12px;
   text-align: left;
 }
 
@@ -63,15 +63,7 @@
   white-space: nowrap;
 }
 
-.actions {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  padding: 0 6px 4px 20px;
-  font-size: 24px;
-}
-
-.actions button {
+.more {
   font-size: 24px;
 }
 
