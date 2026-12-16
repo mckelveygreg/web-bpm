@@ -113,6 +113,50 @@ describe("tempo tracker", () => {
     expect(between(44, 45).some((r) => r.isSteady)).toBe(false);
   });
 
+  describe("when the target changes partway", () => {
+    const changeAt = 12;
+    const band = boomChuck({ sampleRate: SAMPLE_RATE, seconds: 16, bpmAt: () => 117 });
+    /** Leaves out a reading from the piece of audio the change arrives in. */
+    const readingsAfter = (from: number | null, to: number | null) =>
+      listen(band, SAMPLE_RATE, (t) => (t < changeAt ? from : to)).filter(
+        (r) => r.seconds > changeAt + 0.05,
+      );
+
+    // The band didn't change, and the sound heard so far is a full window.
+    it.each([
+      ["set", null, 120],
+      ["moved", 120, 110],
+      ["cleared", 120, null],
+    ])("stays steady when the target is %s", (_, from, to) => {
+      const readings = readingsAfter(from, to);
+
+      expect(readings.length).toBeGreaterThan(15);
+      expect(readings.every((r) => r.isSteady && Math.abs(r.bpm! - 117) < 0.5)).toBe(true);
+    });
+
+    it("finds the tempo at once when the new target takes it in", () => {
+      const readings = readingsAfter(100, 120);
+
+      expect(readings[0]!.seconds).toBeLessThan(changeAt + 0.3);
+      expect(readings.every((r) => r.isSteady && Math.abs(r.bpm! - 117) < 0.5)).toBe(true);
+    });
+
+    it("reports no tempo once the new target leaves it out", () => {
+      const readings = readingsAfter(120, 100);
+
+      expect(readings.length).toBeGreaterThan(15);
+      expect(readings.every((r) => r.bpm === null && !r.isSteady)).toBe(true);
+    });
+
+    it("is still settling when the target changes before a full 8 seconds", () => {
+      const readings = listen(band, SAMPLE_RATE, (t) => (t < 5 ? null : 120));
+      const early = readings.filter((r) => r.seconds > 5 && r.seconds < 8);
+
+      expect(early.length).toBeGreaterThan(10);
+      expect(early.every((r) => !r.isSteady)).toBe(true);
+    });
+  });
+
   describe("without a target", () => {
     const tempos = Array.from({ length: 25 }, (_, i) => 60 + 5 * i);
 

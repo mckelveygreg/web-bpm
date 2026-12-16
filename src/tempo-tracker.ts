@@ -62,6 +62,12 @@ export const NO_READING: TempoReading = { bpm: null, confidence: 0, isSteady: fa
 export interface TempoTracker {
   /** Feed mono audio of any length; returns a reading about five times a second. */
   push: (samples: Float32Array) => TempoReading | null;
+  /**
+   * Changes what the next reading searches, keeping the sound heard so far. A
+   * tempo the new search still finds stays steady, because being steady is
+   * about how much has been heard and how regular it is, not about the target.
+   */
+  setTarget: (targetBpm: number | null) => void;
 }
 
 interface TempoTrackerOptions {
@@ -116,7 +122,7 @@ export function createTempoTracker({ sampleRate, targetBpm }: TempoTrackerOption
   const windowFrames = Math.round(WINDOW_SECONDS * fps);
   const readingFrames = Math.round(READING_INTERVAL_SECONDS * fps);
   // Only reading uses the search, so it can change without losing the attacks heard so far.
-  const search = searchFor(targetBpm);
+  let search = searchFor(targetBpm);
 
   const attacks: Attack[] = [];
   let untilReading = Math.round(FIRST_READING_SECONDS * fps);
@@ -162,6 +168,9 @@ export function createTempoTracker({ sampleRate, targetBpm }: TempoTrackerOption
         }
       });
       return reading;
+    },
+    setTarget(targetBpm) {
+      search = searchFor(targetBpm);
     },
   };
 }
