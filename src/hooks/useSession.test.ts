@@ -43,6 +43,9 @@ it("saves a target set while the microphone permission is pending, and asks for 
   });
 });
 
+/** The recorder keeps one byte each time. */
+const hear = () => act(() => mic.play(new Float32Array(128)));
+
 it("keeps a stopped session apart when another starts before its audio closes", async () => {
   let finishClosing = () => {};
   vi.spyOn(AudioContext.prototype, "close").mockReturnValueOnce(
@@ -50,6 +53,7 @@ it("keeps a stopped session apart when another starts before its audio closes", 
   );
   act(() => session.current.setTarget(120));
   await act(() => session.current.start(true));
+  hear();
   let stopped: Promise<unknown> = Promise.resolve();
   await act(async () => {
     stopped = session.current.stop();
@@ -57,6 +61,8 @@ it("keeps a stopped session apart when another starts before its audio closes", 
 
   act(() => session.current.setTarget(90));
   await act(() => session.current.start(true));
+  hear();
+  hear();
   await act(async () => {
     finishClosing();
     await stopped;
@@ -66,7 +72,5 @@ it("keeps a stopped session apart when another starts before its audio closes", 
   const saved = vi.mocked(saveSession).mock.calls.map(([one]) => one);
   expect(saved.map(({ targetBpm }) => targetBpm)).toEqual([120, 90]);
   expect(saved[0]!.id).not.toBe(saved[1]!.id);
-  expect(saved[0]!.audioBlob).toBeTruthy();
-  expect(saved[1]!.audioBlob).toBeTruthy();
-  expect(saved[0]!.audioBlob).not.toBe(saved[1]!.audioBlob);
+  expect(saved.map(({ audioBlob }) => audioBlob?.size)).toEqual([1, 2]);
 });
