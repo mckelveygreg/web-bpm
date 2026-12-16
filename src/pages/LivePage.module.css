@@ -33,6 +33,25 @@
   padding: 14px 14px 16px;
 }
 
+.overPaper {
+  --tallest: min(49vw, 26svh);
+}
+
+/* Lies over the number or the history, so each is still read out as itself. */
+.switch {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.switch:focus-visible {
+  outline: 3px solid var(--pink);
+  outline-offset: -3px;
+}
+
 .line {
   display: flex;
   align-items: center;
@@ -59,6 +78,7 @@
 }
 
 .history {
+  position: relative;
   flex: 1 1 60px;
   min-height: 0;
 }

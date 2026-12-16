@@ -1,7 +1,7 @@
 import type { BpmDataPoint } from "./types";
 
 /** Readings come once a second, so a longer wait means the app was asleep. */
-const LONGEST_WAIT_MS = 3000;
+export const LONGEST_WAIT_MS = 3000;
 
 export interface SteadyPoint {
   timestamp: number;

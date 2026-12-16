@@ -1,12 +1,15 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { beatStatus } from "../beat-status";
 import type { NoticeContent } from "../components/Notice";
+import PaperStrip from "../components/PaperStrip";
 import PosterWord from "../components/PosterWord";
 import TargetPicker from "../components/TargetPicker";
 import TempoHistory from "../components/TempoHistory";
 import { driftFrom, driftInWords } from "../drift";
 import { formatClock } from "../format-clock";
 import { usePictureInPicture } from "../hooks/usePictureInPicture";
+import { rememberedLiveView, rememberLiveView, type LiveView } from "../live-view";
 import { microphoneProblem } from "../microphone-problem";
 import { useCurrentSession } from "../session-context";
 import styles from "./LivePage.module.css";
@@ -20,6 +23,8 @@ export default function LivePage({ onNotice }: LivePageProps) {
   const session = useCurrentSession();
   const { update: updatePip, isActive: pipActive, ...pip } = usePictureInPicture();
   const [isPickingTarget, setIsPickingTarget] = useState(false);
+  const [view, setView] = useState(rememberedLiveView);
+  const switchRef = useRef<HTMLButtonElement>(null);
 
   const { isActive, isStarting, currentBpm, isStable, audioLevel, targetBpm, setListensWhenHidden } =
     session;
@@ -57,6 +62,14 @@ export default function LivePage({ onNotice }: LivePageProps) {
     }
   }, [stop, onNotice]);
 
+  const switchTo = (next: LiveView) => {
+    rememberLiveView(next);
+    // At once, so the keyboard can move from the button that goes to the one that comes.
+    flushSync(() => setView(next));
+    switchRef.current?.focus();
+  };
+  const isPaper = view === "paper";
+
   const status = beatStatus(currentBpm, isStable).label;
   const isSteady = status === "Steady";
   const drift = isSteady ? driftFrom(currentBpm, targetBpm) : null;
@@ -68,12 +81,23 @@ export default function LivePage({ onNotice }: LivePageProps) {
       ) : (
         <>
           {isActive ? (
-            <p className={styles.tempo}>
-              <PosterWord isOutlined={!isSteady}>
-                {currentBpm === null ? "Play" : String(Math.round(currentBpm))}
-              </PosterWord>
-              {currentBpm !== null && <span className="visually-hidden">BPM</span>}
-            </p>
+            <div className={`${styles.tempo} ${isPaper ? styles.overPaper : ""}`}>
+              <p>
+                <PosterWord isOutlined={!isSteady}>
+                  {currentBpm === null ? "Play" : String(Math.round(currentBpm))}
+                </PosterWord>
+                {currentBpm !== null && <span className="visually-hidden">BPM</span>}
+              </p>
+              {isPaper && (
+                <button
+                  ref={switchRef}
+                  type="button"
+                  className={styles.switch}
+                  aria-label="Show the big number"
+                  onClick={() => switchTo("number")}
+                />
+              )}
+            </div>
           ) : (
             <button type="button" className={styles.start} onClick={handleStart} disabled={isStarting}>
               <PosterWord isOutlined={isStarting}>Start</PosterWord>
@@ -91,7 +115,24 @@ export default function LivePage({ onNotice }: LivePageProps) {
 
           {isActive && (
             <div className={styles.history}>
-              <TempoHistory series={session.timeSeries} targetBpm={targetBpm} />
+              {isPaper ? (
+                <PaperStrip
+                  series={session.timeSeries}
+                  at={session.timeSeries.at(-1)?.timestamp ?? 0}
+                  targetBpm={targetBpm}
+                />
+              ) : (
+                <>
+                  <TempoHistory series={session.timeSeries} targetBpm={targetBpm} />
+                  <button
+                    ref={switchRef}
+                    type="button"
+                    className={styles.switch}
+                    aria-label="Show the paper strip"
+                    onClick={() => switchTo("paper")}
+                  />
+                </>
+              )}
             </div>
           )}
         </>

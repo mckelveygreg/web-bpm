@@ -1,5 +1,5 @@
 /// <reference lib="dom" />
-import { expect, test } from "@playwright/test";
+import { expect, test, type Locator } from "@playwright/test";
 import { holdNote, microphoneStates, playBand } from "./generated-band";
 
 test("a session survives visits to the other screens, and saves", async ({ page }) => {
@@ -66,6 +66,36 @@ for (const size of [
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(size.width);
   });
 }
+
+test("tapping the history shows the paper strip, which fits, and is remembered", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 600 });
+  await playBand(page, 117);
+  await page.goto("./");
+  await page.getByRole("button", { name: "Start" }).click();
+  await expect(page.getByText("Steady")).toBeAttached({ timeout: 30_000 });
+
+  const tap = async (target: Locator) => {
+    const box = (await target.boundingBox())!;
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  };
+  const strip = page.getByRole("img", { name: /^Paper strip/ });
+  const tempo = page.getByText(/^11[67]$/).first();
+  await tap(page.getByRole("img", { name: /^Tempo over/ }));
+  await expect(strip).toBeInViewport({ ratio: 1 });
+  expect((await strip.boundingBox())!.height).toBeGreaterThan(200);
+  await expect(tempo).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole("button", { name: "Stop", exact: true })).toBeInViewport({ ratio: 1 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
+
+  await page.reload();
+  await page.getByRole("button", { name: "Start" }).click();
+  await expect(strip).toBeVisible();
+  await tap(tempo);
+  await expect(strip).toBeHidden();
+
+  await page.keyboard.press("Enter");
+  await expect(strip).toBeVisible();
+});
 
 test("a target set by dragging mid-session shows the drift, and is remembered", async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 600 });

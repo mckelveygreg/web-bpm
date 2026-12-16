@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { median } from "../median";
 import { steadyStretches } from "../steady-stretches";
 import type { BpmDataPoint } from "../types";
 import styles from "./TempoHistory.module.css";
@@ -9,17 +10,13 @@ const BPM_SHOWN = 24;
 /** Keeps a tempo off the scale in sight at the edge. */
 const EDGE = 0.4;
 
-function median(values: number[]): number {
-  return values.toSorted((a, b) => a - b)[values.length >> 1] ?? 0;
-}
-
 /** Filled shapes, one unit per second across and one per BPM down. */
 function silhouette(series: BpmDataPoint[], targetBpm: number | null): string {
   const now = series.at(-1)?.timestamp ?? 0;
   const stretches = steadyStretches(
     series.filter(({ timestamp }) => now - timestamp <= SECONDS_SHOWN * 1000),
   );
-  const middle = targetBpm ?? median(stretches.flat().map(({ bpm }) => bpm));
+  const middle = targetBpm ?? median(stretches.flat().map(({ bpm }) => bpm)) ?? 0;
   return stretches
     .map((points) => {
       const line = points.map(({ timestamp, bpm }) => {
