@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { beatStatus } from "../beat-status";
+import { driftFrom } from "../drift";
 
 interface PipState {
   bpm: number | null;
+  targetBpm: number | null;
   isStable: boolean;
   audioLevel: number;
 }
@@ -13,9 +15,10 @@ const BG_COLOR = "#121212";
 const TEXT_COLOR = "#ffffff";
 const SECONDARY_COLOR = "#aaaaaa";
 const PURPLE = "#863bff";
+const BIG_FONT_BESIDE_DRIFT = "bold 100px Roboto, Helvetica, Arial, sans-serif";
 
 function drawFrame(ctx: CanvasRenderingContext2D, state: PipState) {
-  const { bpm, isStable, audioLevel } = state;
+  const { bpm, targetBpm, isStable, audioLevel } = state;
   const w = CANVAS_WIDTH;
   const h = CANVAS_HEIGHT;
 
@@ -31,17 +34,26 @@ function drawFrame(ctx: CanvasRenderingContext2D, state: PipState) {
   ctx.stroke();
 
   // BPM number
+  const drift = driftFrom(bpm, targetBpm);
+  const bpmX = drift ? w * 0.34 : w / 2;
   const bpmText = bpm ? bpm.toFixed(1) : "—";
   ctx.fillStyle = bpm ? TEXT_COLOR : "#666666";
-  ctx.font = "bold 120px Roboto, Helvetica, Arial, sans-serif";
+  ctx.font = drift ? BIG_FONT_BESIDE_DRIFT : "bold 120px Roboto, Helvetica, Arial, sans-serif";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.fillText(bpmText, w / 2, h / 2 - 20);
+  ctx.fillText(bpmText, bpmX, h / 2 - 20);
 
   // "BPM" label
   ctx.fillStyle = SECONDARY_COLOR;
   ctx.font = "32px Roboto, Helvetica, Arial, sans-serif";
-  ctx.fillText("BPM", w / 2, h / 2 + 50);
+  ctx.fillText("BPM", bpmX, h / 2 + 50);
+
+  if (drift) {
+    ctx.fillStyle = drift.color;
+    ctx.fillText(drift.label, w * 0.8, h / 2 + 50);
+    ctx.font = BIG_FONT_BESIDE_DRIFT;
+    ctx.fillText(drift.amount, w * 0.8, h / 2 - 20);
+  }
 
   // Stability indicator dot + label
   const status = beatStatus(bpm, isStable);
@@ -94,6 +106,7 @@ export function usePictureInPicture() {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const stateRef = useRef<PipState>({
     bpm: null,
+    targetBpm: null,
     isStable: false,
     audioLevel: 0,
   });
