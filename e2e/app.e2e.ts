@@ -106,6 +106,26 @@ test("tapping the history shows the paper strip, which fits, and is remembered",
   await expect(strip).toBeVisible();
 });
 
+test("the paper strip stays put when the first tempo arrives", async ({ page }) => {
+  await playBand(page, 117);
+  await page.addInitScript(() => localStorage.setItem("liveView", "paper"));
+  await page.goto("./");
+  const strip = page.getByRole("img", { name: /^Paper strip/ });
+  for (const size of [
+    { width: 390, height: 844 },
+    { width: 360, height: 600 },
+  ]) {
+    await page.setViewportSize(size);
+    await page.getByRole("button", { name: "Start" }).click();
+    await expect(page.getByText("Listening")).toBeVisible();
+    const { y } = (await strip.boundingBox())!;
+    await expect(page.getByText(/^11[67]$/)).toBeVisible({ timeout: 20_000 });
+    expect((await strip.boundingBox())!.y).toBeCloseTo(y, 0);
+    await page.getByRole("button", { name: "Stop", exact: true }).click();
+    await expect(page.getByText(/^Session saved/)).toBeHidden({ timeout: 10_000 });
+  }
+});
+
 test("a target set by dragging mid-session shows the drift, and is remembered", async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 600 });
   await playBand(page, 117);
@@ -201,6 +221,52 @@ for (const size of [
     expect(await microphoneStates(page)).toEqual(["ended"]);
   });
 }
+
+test("the app installs with its own icon at every size, and its own colours", async ({ page }) => {
+  await page.goto("./");
+  const oxblood = "#560d1c";
+  await expect(page.locator("meta[name=theme-color]")).toHaveAttribute("content", oxblood);
+  const { icons, ...manifest } = await page.evaluate(async () => {
+    const link = document.querySelector<HTMLLinkElement>("link[rel=manifest]")!;
+    return (await fetch(link.href)).json();
+  });
+  expect(manifest).toMatchObject({
+    start_url: "/web-bpm/",
+    scope: "/web-bpm/",
+    theme_color: oxblood,
+    background_color: oxblood,
+  });
+  // Without one, it is the start URL. A new one would be a different app to the phones that have this.
+  expect(manifest.id).toBeUndefined();
+  expect(icons.map(({ purpose = "any", sizes }: Record<string, string>) => `${purpose} ${sizes}`)).toEqual([
+    "any 192x192",
+    "any 512x512",
+    "maskable 512x512",
+  ]);
+
+  const drawn = await page.evaluate(async (icons: { src: string; sizes: string }[]) => {
+    const linked = (rel: string) => document.querySelector<HTMLLinkElement>(`link[rel=${rel}]`)!.href;
+    const files = [
+      ...icons,
+      { src: linked("apple-touch-icon"), sizes: "180x180" },
+      { src: linked("icon"), sizes: "512x512" },
+    ];
+    return Promise.all(
+      files.map(async ({ src, sizes }) => {
+        const image = new Image();
+        image.src = src;
+        await image.decode();
+        const canvas = document.createElement("canvas");
+        canvas.width = image.naturalWidth;
+        canvas.height = image.naturalHeight;
+        const ctx = canvas.getContext("2d")!;
+        ctx.drawImage(image, 0, 0);
+        return { isItsSize: `${canvas.width}x${canvas.height}` === sizes, corner: [...ctx.getImageData(0, 0, 1, 1).data] };
+      }),
+    );
+  }, icons);
+  expect(drawn).toEqual(Array(5).fill({ isItsSize: true, corner: [0x56, 0x0d, 0x1c, 255] }));
+});
 
 test("the app opens without a connection after the first visit", async ({ page, context }) => {
   await page.goto("./");

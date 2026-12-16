@@ -58,11 +58,12 @@ export function useSession(): UseSessionReturn {
     async (recordAudio: boolean) => {
       sessionIdRef.current = crypto.randomUUID();
       recordAudioRef.current = recordAudio;
-      startTimeRef.current = Date.now();
       setElapsed(0);
 
       setIsStarting(true);
       const stream = await startAnalyzer().finally(() => setIsStarting(false));
+      // Not before, because the permission prompt can wait for a long time.
+      startTimeRef.current = Date.now();
 
       if (recordAudio) {
         try {

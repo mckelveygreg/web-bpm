@@ -8,12 +8,7 @@ import { boomChuck } from "../tests/support/synth";
 vi.mock("./services/db", () => ({
   saveSession: vi.fn(async () => {}),
   getAllSessions: async () => [],
-  getSessionsStorageBreakdown: async () => ({
-    totalBytes: 0,
-    sessionCount: 0,
-    audioBytes: 0,
-    audioCount: 0,
-  }),
+  getSessionsSize: async () => 0,
 }));
 
 const SAMPLE_RATE = 48000;

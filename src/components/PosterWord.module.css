@@ -8,16 +8,18 @@
 .word {
   position: relative;
   --cap-height: 0.72;
+  --descender: 0;
   display: inline-block;
   vertical-align: top;
   white-space: nowrap;
-  font-size: min(100cqw / var(--width-in-ems, 2), var(--tallest, 50svh) / var(--cap-height));
+  font-size: min(100cqw / var(--width-in-ems, 2), var(--tallest, 50svh) / (var(--cap-height) + var(--descender)));
   line-height: var(--cap-height);
   font-variant-numeric: tabular-nums;
 }
 
 .word[data-descends] {
-  padding-bottom: 0.14em;
+  --descender: 0.14;
+  padding-bottom: calc(var(--descender) * 1em);
 }
 
 .word[data-outlined] {

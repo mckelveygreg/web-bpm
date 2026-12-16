@@ -1,5 +1,5 @@
 import { beatStatus } from "./beat-status";
-import { driftFrom, driftInWords } from "./drift";
+import { driftInWords } from "./drift";
 
 export interface FloatingWindowState {
   isSessionActive: boolean;
@@ -49,7 +49,7 @@ export function drawFloatingWindow(
   if (!isSessionActive) return drawAlone(ctx, "Stopped");
   if (isPaused) return drawAlone(ctx, "Paused");
 
-  const status = beatStatus(bpm, isStable).label;
+  const status = beatStatus(bpm, isStable);
   const isSteady = status === "Steady";
   // Sized for the widest tempo, so that it doesn't jump as the digits change.
   const tempoSize = sizeToFit(ctx, "000", TEMPO_WIDTH, INNER_HEIGHT / CAP_HEIGHT);
@@ -59,9 +59,9 @@ export function drawFloatingWindow(
   drawBigWord(ctx, tempo, MARGIN + TEMPO_WIDTH / 2, baseline, size, !isSteady);
 
   // A guess can be far off, so it gets no drift.
-  const drift = isSteady ? driftFrom(bpm, targetBpm) : null;
+  const drift = isSteady ? driftInWords(bpm, targetBpm) : null;
   // The drift stays on one line: a tall 3 beside 123 reads as 1233.
-  drawLines(ctx, drift ? [driftInWords(drift)] : status.split(" "), baseline);
+  drawLines(ctx, drift ? [drift] : status.split(" "), baseline);
 }
 
 /** Outlined, so that it never passes for a steady tempo. */

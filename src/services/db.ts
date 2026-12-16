@@ -100,26 +100,12 @@ export async function deleteUnstarredSessions(ids: string[]): Promise<void> {
   ]);
 }
 
-export async function getSessionsStorageBreakdown(): Promise<{
-  totalBytes: number;
-  sessionCount: number;
-  audioBytes: number;
-  audioCount: number;
-}> {
+/** Roughly how much room the sessions take, in bytes. */
+export async function getSessionsSize(): Promise<number> {
   const db = await getDb();
-  const all = await db.getAll("sessions");
-  let totalBytes = 0;
-  let audioBytes = 0;
-  let audioCount = 0;
-  for (const s of all) {
-    // Rough estimate: JSON size of metadata + time series
-    const metaSize = new Blob([JSON.stringify({ ...s, audioBlob: undefined })]).size;
-    const blobSize = s.audioBlob?.size ?? 0;
-    totalBytes += metaSize + blobSize;
-    if (blobSize > 0) {
-      audioBytes += blobSize;
-      audioCount++;
-    }
-  }
-  return { totalBytes, sessionCount: all.length, audioBytes, audioCount };
+  const sizes = (await db.getAll("sessions")).map((session) => {
+    const withoutAudio = new Blob([JSON.stringify({ ...session, audioBlob: undefined })]);
+    return withoutAudio.size + (session.audioBlob?.size ?? 0);
+  });
+  return sizes.reduce((sum, size) => sum + size, 0);
 }

@@ -1,6 +1,7 @@
 /// <reference lib="dom" />
 import { expect, test, type Page } from "@playwright/test";
 import { isPlaying, listenToPlayback, playRisingBand, secondHeard } from "./generated-band";
+import { oldSession, store } from "./stored-sessions";
 
 /** The strip below its ruler shows this much. */
 const SECONDS_SHOWN = 150;
@@ -23,41 +24,6 @@ async function dragBy(page: Page, seconds: number) {
   await page.mouse.move(x, y + pixels, { steps: 5 });
   await page.mouse.up();
 }
-
-/** Puts sessions in storage the way an earlier version of the app did. */
-async function store(page: Page, sessions: object[]) {
-  // A page of this site that doesn't run the app, so that nothing else opens the storage.
-  await page.goto("./fonts/league-gothic.LICENSE.txt");
-  await page.evaluate(async (sessions) => {
-    const opening = indexedDB.open("web-bpm", 1);
-    opening.onupgradeneeded = () => {
-      const store = opening.result.createObjectStore("sessions", { keyPath: "id" });
-      store.createIndex("by-created", "createdAt");
-    };
-    await new Promise((resolve) => (opening.onsuccess = resolve));
-    const saving = opening.result.transaction("sessions", "readwrite");
-    for (const session of sessions) saving.objectStore("sessions").put(session);
-    await new Promise((resolve) => (saving.oncomplete = resolve));
-    opening.result.close();
-  }, sessions);
-}
-
-/** As main saved it before the redesign: no target or settling on its readings. */
-const oldSession = {
-  id: "old",
-  name: "Barn dance",
-  venue: "The Old Mill",
-  genre: "Old-time",
-  notes: "Second tune ran away from us",
-  createdAt: new Date(2026, 4, 9, 19, 30),
-  duration: 240_000,
-  targetBpm: 112,
-  bpmTimeSeries: Array.from({ length: 239 }, (_, i) => ({
-    timestamp: (i + 1) * 1000,
-    bpm: i < 5 ? null : 112 + Math.round(i / 6) / 10,
-    confidence: 0.9,
-  })),
-};
 
 test("dragging along a saved session moves its audio there, and the strip follows it", async ({ page }) => {
   await playRisingBand(page, 117);
@@ -123,6 +89,20 @@ test("a session saved before the redesign opens with everything it had", async (
   // Without audio there is still paper to wind.
   await dragBy(page, 60.5);
   await expect(strip(page)).toHaveAttribute("aria-valuetext", "1:00, 113 BPM, target 112");
+});
+
+test("a starred session saved before the redesign keeps its star and plays, with the target still set", async ({ page }) => {
+  await store(page, [{ ...oldSession, starred: true }], 20);
+  await page.evaluate(() => localStorage.setItem("targetBpm", "112"));
+  await page.goto("./");
+  await expect(page.getByRole("button", { name: "Target 112" })).toBeVisible();
+
+  await page.getByRole("button", { name: "Sessions" }).click();
+  await page.getByText("114 BPM").click();
+  await expect(page.getByRole("button", { name: "Starred" })).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: "Play" }).click();
+  await expect.poll(() => moment(page)).toBeGreaterThanOrEqual(2);
+  await expect(page.getByRole("button", { name: "Pause" })).toBeVisible();
 });
 
 const openSessions = async (page: Page) => {

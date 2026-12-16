@@ -7,12 +7,7 @@ import { installFakeMicrophone } from "./test/fake-microphone";
 vi.mock("./services/db", () => ({
   saveSession: async () => {},
   getAllSessions: async () => [],
-  getSessionsStorageBreakdown: async () => ({
-    totalBytes: 0,
-    sessionCount: 0,
-    audioBytes: 0,
-    audioCount: 0,
-  }),
+  getSessionsSize: async () => 0,
 }));
 
 let mic: ReturnType<typeof installFakeMicrophone>;

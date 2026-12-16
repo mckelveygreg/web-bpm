@@ -9,12 +9,7 @@ import { boomChuck } from "../tests/support/synth";
 vi.mock("./services/db", () => ({
   saveSession: vi.fn(async () => {}),
   getAllSessions: async () => [],
-  getSessionsStorageBreakdown: async () => ({
-    totalBytes: 0,
-    sessionCount: 0,
-    audioBytes: 0,
-    audioCount: 0,
-  }),
+  getSessionsSize: async () => 0,
 }));
 
 const SAMPLE_RATE = 48000;
@@ -151,6 +146,23 @@ it("won't start a second session while the first waits for microphone permission
   expect(button("Live · running")).toBeTruthy();
 });
 
+it("leaves the wait for microphone permission out of the session's length", async () => {
+  const prompt = await mic.holdPrompt();
+  await press("Start");
+  await act(() => vi.advanceTimersByTimeAsync(20_000));
+  await prompt.allow();
+  const heardFrom = Date.now();
+  expect(screen.getByText("0:00")).toBeTruthy();
+
+  await bandPlays(5);
+  expect(screen.getByText("0:05")).toBeTruthy();
+  await press("Stop");
+  expect(screen.getByText("Session saved, 0:05")).toBeTruthy();
+  const saved = vi.mocked(saveSession).mock.calls[0]![0];
+  expect(saved.duration).toBe(5000);
+  expect(saved.createdAt.getTime()).toBe(heardFrom);
+});
+
 it("says so on another tab when a session fails to start", async () => {
   let deny = () => {};
   mic.getUserMedia.mockReturnValueOnce(
@@ -210,10 +222,53 @@ it("keeps the install suggestion away while a session is running", async () => {
   const suggestion = () => screen.queryByText("Install Web BPM for offline use");
   expect(suggestion()).toBeTruthy();
 
+  const prompt = await mic.holdPrompt();
   await press("Start");
   expect(suggestion()).toBeNull();
+  await prompt.allow();
+  expect(suggestion()).toBeNull();
+  await press("Sessions");
+  expect(suggestion()).toBeNull();
+  await press(/^Live/);
   await press("Stop");
   expect(suggestion()).toBeTruthy();
+});
+
+it("installs from the suggestion, or puts it away", async () => {
+  const install = vi.fn(async () => {});
+  const offer = () => fireEvent(window, Object.assign(new Event("beforeinstallprompt"), { prompt: install }));
+  const suggestion = () => screen.queryByText("Install Web BPM for offline use");
+
+  offer();
+  await press("Not now");
+  expect(suggestion()).toBeNull();
+  expect(install).not.toHaveBeenCalled();
+
+  offer();
+  await press("Install");
+  expect(install).toHaveBeenCalledOnce();
+  expect(suggestion()).toBeNull();
+});
+
+it("tells iPhones how to install, until that is put away or the app is installed", async () => {
+  const visit = async (isInstalled: boolean) => {
+    cleanup();
+    const phone = Object.create(navigator, {
+      userAgent: { value: "iPhone" },
+      standalone: { value: isInstalled },
+    });
+    vi.stubGlobal("navigator", phone);
+    render(<App />);
+    await act(() => vi.advanceTimersByTimeAsync(6000));
+  };
+  const advice = () => screen.queryByText(/Add to Home Screen/);
+
+  await visit(true);
+  expect(advice()).toBeNull();
+  await visit(false);
+  expect(advice()).toBeTruthy();
+  await press("OK");
+  expect(advice()).toBeNull();
 });
 
 it("says so on another tab when a session fails to save", async () => {

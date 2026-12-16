@@ -1,8 +1,6 @@
 import { useEffect, useState } from "react";
-import { Alert, Button, Snackbar } from "@mui/material";
-import IosShareIcon from "@mui/icons-material/IosShare";
 import { useCurrentSession } from "../session-context";
-import AddToHomeScreenIcon from "@mui/icons-material/AddToHomeScreen";
+import styles from "./InstallPrompt.module.css";
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -21,8 +19,9 @@ function isInStandaloneMode(): boolean {
   );
 }
 
-export default function InstallPrompt() {
-  const { isActive } = useCurrentSession();
+/** Suggests installing the app, below whichever screen is showing, but never during a session. */
+export default function InstallPrompt({ isHidden }: { isHidden: boolean }) {
+  const { isStarting, isActive } = useCurrentSession();
   const [deferredPrompt, setDeferredPrompt] =
     useState<BeforeInstallPromptEvent | null>(null);
   const [showIosPrompt, setShowIosPrompt] = useState(false);
@@ -54,45 +53,32 @@ export default function InstallPrompt() {
     setDeferredPrompt(null);
   };
 
-  // It would cover Stop.
-  if (isActive) return null;
+  if (isHidden || isStarting || isActive) return null;
 
-  // Android/Chrome native prompt
   if (deferredPrompt) {
     return (
-      <Snackbar open anchorOrigin={{ vertical: "bottom", horizontal: "center" }}>
-        <Alert
-          severity="info"
-          icon={<AddToHomeScreenIcon />}
-          action={
-            <Button color="inherit" size="small" onClick={handleInstall}>
-              Install
-            </Button>
-          }
-        >
-          Install Web BPM for offline use
-        </Alert>
-      </Snackbar>
+      <div className={styles.suggestion}>
+        <p>Install Web BPM for offline use</p>
+        <div className={styles.buttons}>
+          <button type="button" className="poster-button" onClick={() => setDeferredPrompt(null)}>
+            Not now
+          </button>
+          <button type="button" className="poster-button poster-button-solid" onClick={handleInstall}>
+            Install
+          </button>
+        </div>
+      </div>
     );
   }
 
-  // iOS manual instructions
   if (showIosPrompt) {
     return (
-      <Snackbar
-        open
-        anchorOrigin={{ vertical: "bottom", horizontal: "center" }}
-        autoHideDuration={12000}
-        onClose={() => setShowIosPrompt(false)}
-      >
-        <Alert
-          severity="info"
-          icon={<IosShareIcon />}
-          onClose={() => setShowIosPrompt(false)}
-        >
-          Tap the Share button, then &quot;Add to Home Screen&quot; to install
-        </Alert>
-      </Snackbar>
+      <div className={styles.suggestion}>
+        <p>To install, tap Share, then Add to Home Screen</p>
+        <button type="button" className="poster-button" onClick={() => setShowIosPrompt(false)}>
+          OK
+        </button>
+      </div>
     );
   }
 

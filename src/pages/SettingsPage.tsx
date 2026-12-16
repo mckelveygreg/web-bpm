@@ -4,7 +4,7 @@ import { rememberRecordingChoice, rememberedRecordingChoice } from "../recording
 import {
   deleteUnstarredSessions,
   getAllSessions,
-  getSessionsStorageBreakdown,
+  getSessionsSize,
 } from "../services/db";
 import { checkForUpdate, useIsUpdateReady } from "../services/pwaUpdate";
 import { useCurrentSession } from "../session-context";
@@ -81,9 +81,9 @@ function StorageSection() {
 
   const load = useCallback(async () => {
     try {
-      const [sessions, { totalBytes }] = await Promise.all([
+      const [sessions, totalBytes] = await Promise.all([
         getAllSessions(),
-        getSessionsStorageBreakdown(),
+        getSessionsSize(),
       ]);
       const unstarredIds = sessions.filter(({ starred }) => !starred).map(({ id }) => id);
       setStored({ count: sessions.length, unstarredIds, totalBytes });

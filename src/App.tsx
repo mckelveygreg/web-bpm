@@ -1,6 +1,4 @@
 import { useCallback, useState } from "react";
-import { ThemeProvider, CssBaseline } from "@mui/material";
-import theme from "./theme";
 import TopBar, { type Screen } from "./components/TopBar";
 import Notice, { type NoticeContent } from "./components/Notice";
 import LivePage from "./pages/LivePage";
@@ -26,31 +24,29 @@ export default function App() {
   }, []);
 
   return (
-    <ThemeProvider theme={theme}>
-      <CssBaseline />
-      <SessionProvider>
-        <div className="poster">
-          <TopBar current={viewSessionId ? null : screen} onGo={goTo} />
-          <main className="poster-screen">
-            {screen === "live" && <LivePage onNotice={setNotice} />}
-            {screen === "sessions" && !viewSessionId && (
-              <SessionsPage onViewSession={setViewSessionId} onOpenSettings={() => goTo("settings")} />
-            )}
-            {screen === "sessions" && viewSessionId && (
-              <SessionDetailPage
-                sessionId={viewSessionId}
-                onNotice={setNotice}
-                onDeleted={() => setViewSessionId(null)}
-              />
-            )}
-            {screen === "tuner" && <TunerPage />}
-            {screen === "settings" && <SettingsPage />}
-          </main>
-          <Notice notice={notice} onDismiss={dismissNotice} />
-        </div>
-        <InstallPrompt />
-        <UpdateLoader isBusy={notice !== null || viewSessionId !== null} />
-      </SessionProvider>
-    </ThemeProvider>
+    <SessionProvider>
+      <div className="poster">
+        <TopBar current={viewSessionId ? null : screen} onGo={goTo} />
+        <main className="poster-screen">
+          {screen === "live" && <LivePage onNotice={setNotice} />}
+          {screen === "sessions" && !viewSessionId && (
+            <SessionsPage onViewSession={setViewSessionId} onOpenSettings={() => goTo("settings")} />
+          )}
+          {screen === "sessions" && viewSessionId && (
+            <SessionDetailPage
+              sessionId={viewSessionId}
+              onNotice={setNotice}
+              onDeleted={() => setViewSessionId(null)}
+            />
+          )}
+          {screen === "tuner" && <TunerPage />}
+          {screen === "settings" && <SettingsPage />}
+        </main>
+        <Notice notice={notice} onDismiss={dismissNotice} />
+        {/* A small screen has no room for it beside a problem or a session's paper strip. */}
+        <InstallPrompt isHidden={notice?.kind === "problem" || viewSessionId !== null} />
+      </div>
+      <UpdateLoader isBusy={notice !== null || viewSessionId !== null} />
+    </SessionProvider>
   );
 }

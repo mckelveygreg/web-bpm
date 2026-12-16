@@ -103,6 +103,18 @@ export default memo(function PaperStrip({ series, at, targetBpm, secondsAhead = 
             {tempos.map((bpm) => (
               <line key={bpm} x1={bpm} x2={bpm} y2={SECONDS_SHOWN} data-strong={bpm % 5 === 0 || undefined} />
             ))}
+            {paper.targets.flatMap(({ bpm, from, to }) =>
+              [bpm - 1, bpm + 1].map((edge) => (
+                <line
+                  key={`${from} ${edge}`}
+                  className={styles.targetEdge}
+                  x1={edge}
+                  x2={edge}
+                  y1={down(to)}
+                  y2={down(from)}
+                />
+              )),
+            )}
           </g>
           {times.map((seconds) => (
             <line

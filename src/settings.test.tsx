@@ -21,7 +21,7 @@ vi.mock("./services/db", () => ({
     if (isBroken) throw new Error("Storage is blocked");
     saved = saved.filter(({ id, starred }) => starred || !ids.includes(id));
   },
-  getSessionsStorageBreakdown: async () => ({ totalBytes: saved.length * 1024 * 1024 }),
+  getSessionsSize: async () => saved.length * 1024 * 1024,
 }));
 
 let mic: ReturnType<typeof installFakeMicrophone>;

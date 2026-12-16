@@ -19,12 +19,7 @@ vi.mock("./services/db", () => ({
   },
   getAllSessions: async () => saved,
   getSession: async (id: string) => saved.find((session) => session.id === id),
-  getSessionsStorageBreakdown: async () => ({
-    totalBytes: 0,
-    sessionCount: 0,
-    audioBytes: 0,
-    audioCount: 0,
-  }),
+  getSessionsSize: async () => 0,
 }));
 
 /** Stands in for the browser's audio player, which jsdom lacks. It never learns any lengths. */

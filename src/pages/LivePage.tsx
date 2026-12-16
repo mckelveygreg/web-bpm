@@ -7,7 +7,7 @@ import PosterWord from "../components/PosterWord";
 import Pulse from "../components/Pulse";
 import TargetPicker from "../components/TargetPicker";
 import TempoHistory from "../components/TempoHistory";
-import { driftFrom, driftInWords } from "../drift";
+import { driftInWords } from "../drift";
 import { formatClock } from "../format-clock";
 import { useMetronome } from "../hooks/useMetronome";
 import { usePictureInPicture } from "../hooks/usePictureInPicture";
@@ -73,9 +73,9 @@ export default function LivePage({ onNotice }: LivePageProps) {
   };
   const isPaper = view === "paper";
 
-  const status = beatStatus(currentBpm, isStable).label;
+  const status = beatStatus(currentBpm, isStable);
   const isSteady = status === "Steady";
-  const drift = isSteady ? driftFrom(currentBpm, targetBpm) : null;
+  const drift = isSteady ? driftInWords(currentBpm, targetBpm) : null;
   const metronome = useMetronome({
     targetBpm,
     isListening: isActive || isStarting,
@@ -116,7 +116,7 @@ export default function LivePage({ onNotice }: LivePageProps) {
           <div className={isActive ? styles.line : styles.waiting}>
             <p role="status">
               {isActive && <span className={isSteady ? "visually-hidden" : undefined}>{status}</span>}{" "}
-              {drift && <span>{driftInWords(drift)}</span>}
+              {drift && <span>{drift}</span>}
               {isStarting && "Waiting for the microphone"}
             </p>
             {session.isRecordingAudio && <span className={styles.recording}>Recording</span>}
