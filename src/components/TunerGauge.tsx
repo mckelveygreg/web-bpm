@@ -134,8 +134,8 @@ export default function TunerGauge({
           sx={{
             position: "absolute",
             top: -4,
-            // Map cents (-50..+50) to 0%..100%
-            left: `${50 + (note ? cents : 0)}%`,
+            // Map cents (-50..+50) to 0%..100%; a held name can run slightly past the end
+            left: `${50 + (note ? Math.max(-50, Math.min(50, cents)) : 0)}%`,
             transform: "translateX(-50%)",
             width: 8,
             height: 20,

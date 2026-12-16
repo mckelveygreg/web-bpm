@@ -37,3 +37,35 @@ export function boomChuck({ sampleRate, seconds, bpmAt, gain = 1 }: BoomChuckOpt
   }
   return audio;
 }
+
+interface SustainedNoteOptions {
+  sampleRate: number;
+  seconds: number;
+  hz: number;
+  /** Level of each harmonic, starting with the fundamental. */
+  harmonics?: number[];
+  /** Room noise level. */
+  noise?: number;
+  /** How fast the note dies away; 0 for a bowed note. */
+  decay?: number;
+}
+
+/** One held note, like an open string. */
+export function sustainedNote({
+  sampleRate,
+  seconds,
+  hz,
+  harmonics = [1, 0.6, 0.4, 0.3, 0.2],
+  noise = 0,
+  decay = 0,
+}: SustainedNoteOptions) {
+  const hiss = createNoise(3);
+  return Float32Array.from({ length: Math.round(sampleRate * seconds) }, (_, i) => {
+    const t = i / sampleRate;
+    let value = 0;
+    harmonics.forEach((level, h) => {
+      value += level * Math.sin(2 * Math.PI * hz * (h + 1) * t + h);
+    });
+    return 0.2 * value * Math.exp(-t * decay) + noise * hiss();
+  });
+}
