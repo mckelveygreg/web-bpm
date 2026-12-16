@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { READINGS_PER_SECOND } from "../src/utils/tuner";
 import { createYin } from "../src/utils/yin";
 import { sustainedNote } from "./support/synth";
 
@@ -27,7 +28,7 @@ describe("yin", () => {
     const yin = createYin(WINDOW, sampleRate);
     const audio = sustainedNote({ sampleRate, seconds: 3, hz, noise: 0.005, decay: 1 });
 
-    for (let at = 0; at + WINDOW <= audio.length; at += sampleRate / 20) {
+    for (let at = 0; at + WINDOW <= audio.length; at += sampleRate / READINGS_PER_SECOND) {
       const heard = yin(audio.subarray(at, at + WINDOW));
 
       expect(heard).not.toBeNull();

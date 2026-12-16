@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createTuner, READINGS_PER_SECOND, type TunerReading } from "../utils/tuner";
 
+/** Share of the old level kept at each reading, so it depends on the reading rate. */
 const LEVEL_SMOOTHING = 0.5;
 
 export function usePitchDetector() {

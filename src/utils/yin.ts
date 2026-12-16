@@ -3,6 +3,28 @@ import FFT from "fft.js";
 const YIN_THRESHOLD = 0.15;
 /** How far each side of a dip to fit, as a share of the period. */
 const DIP_REACH = 1 / 32;
+/** Dips shallower than this are checked against the one an octave below. */
+const OCTAVE_CHECK_DEPTH = 0.005;
+/** The octave below wins when its dip is under this share of the higher one's. */
+const OCTAVE_DEPTH_RATIO = 0.5;
+
+/** Where `values` is lowest from `from` up to, not including, `to`. */
+function lowestIndex(values: Float64Array, from: number, to: number): number {
+  let lowest = from;
+  for (let i = from + 1; i < to; i++) {
+    if (values[i]! < values[lowest]!) lowest = i;
+  }
+  return lowest;
+}
+
+/** The value at the bottom of a dip, which for high notes falls between samples. */
+function dipDepth(values: Float64Array, lowest: number): number {
+  const before = values[lowest - 1]!;
+  const at = values[lowest]!;
+  const after = values[lowest + 1]!;
+  const curve = before - 2 * at + after;
+  return curve > 0 ? at - (before - after) ** 2 / (8 * curve) : at;
+}
 
 /**
  * Step 5: how far the bottom of the dip around `lowest` lies from it, in
@@ -99,9 +121,22 @@ export function createYin(
     let tau = 2;
     while (tau < halfLen && !(cmndf[tau]! < YIN_THRESHOLD)) tau++;
     if (tau === halfLen) return null;
-    let lowest = tau;
-    for (; tau < halfLen && cmndf[tau]! < YIN_THRESHOLD; tau++) {
-      if (cmndf[tau]! < cmndf[lowest]!) lowest = tau;
+    let end = tau;
+    while (end < halfLen && cmndf[end]! < YIN_THRESHOLD) end++;
+    let lowest = lowestIndex(cmndf, tau, end);
+
+    // A string with a weak fundamental also dips at half its period, but less
+    // deeply. When the note really is the higher one, both dips are as deep.
+    const reach = Math.max(1, Math.round(lowest * DIP_REACH));
+    if (2 * lowest + reach < halfLen) {
+      const octaveBelow = lowestIndex(cmndf, 2 * lowest - reach, 2 * lowest + reach + 1);
+      const depth = dipDepth(cmndf, lowest);
+      if (
+        depth > OCTAVE_CHECK_DEPTH &&
+        dipDepth(cmndf, octaveBelow) < depth * OCTAVE_DEPTH_RATIO
+      ) {
+        lowest = octaveBelow;
+      }
     }
 
     return sampleRate / (lowest + dipOffset(diff, lowest));

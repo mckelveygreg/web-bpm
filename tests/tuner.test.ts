@@ -46,6 +46,28 @@ describe("tuner", () => {
     expect(new Set(readings.map((r) => r.note)).size).toBe(1);
   });
 
+  it.each([
+    [41.2, 1, 0.3],
+    [82.4, 2, 0.6],
+  ])("keeps the octave of a fading %d Hz string with a weak fundamental", (hz, octave, decay) => {
+    const harmonics = [0.1, 1, 0.35, 0.4, 0.1, 0.2];
+    const hiss = createNoise();
+    // Higher harmonics die away faster, as on a plucked string.
+    const audio = Float32Array.from({ length: SAMPLE_RATE * 4 }, (_, i) => {
+      const t = i / SAMPLE_RATE;
+      return harmonics.reduce(
+        (sum, level, h) =>
+          sum +
+          0.2 * level * Math.exp(-decay * (h + 1) * t) * Math.sin(2 * Math.PI * hz * (h + 1) * t + h),
+        0.0005 * hiss(),
+      );
+    });
+
+    const readings = hear(audio).slice(1);
+
+    expect(readings.every((r) => r?.note === "E" && r.octave === octave)).toBe(true);
+  });
+
   it("holds the note through a moment it cannot read", () => {
     const noise = createNoise();
     const scrape = Float32Array.from({ length: SAMPLE_RATE * 0.03 }, () => noise());
