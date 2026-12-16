@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Live screen prototypes</title>
+<meta name="claude:search" content="Throwaway phone designs for a live tempo display, with a simulated band. Switch between a show poster with a number view and a paper view, a chart recorder strip and a spinning record, start a session, set a target tempo, and try a silent flashing metronome.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<!-- PROTOTYPE, throwaway. Question: what should the Live screen look like?
+     Variants on one page: #poster, #paper (its second view), #chart, #record. The band is simulated. -->
+<style>
+@font-face{font-family:LG;src:url(league-gothic.woff2);font-weight:400;font-stretch:75% 100%}
+@font-face{font-family:OP;src:url(overpass.woff2);font-weight:100 900}
+@font-face{font-family:AR;src:url(archivo.woff2);font-weight:100 900;font-stretch:62% 125%}
+*{box-sizing:border-box;margin:0;min-width:0}
+html,body{height:100%;overflow:hidden;background:#000}
+body{display:flex;flex-direction:column;height:100dvh;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none;touch-action:manipulation}
+button{font:inherit;color:inherit;background:none;border:0;padding:0 14px;min-height:48px;cursor:pointer}
+button:focus-visible{outline:3px solid currentColor;outline-offset:-3px}
+[hidden]{display:none!important}
+svg{display:block;width:100%;height:100%}
+#stage{flex:1;position:relative;width:100%;max-width:560px;margin:auto;overflow:hidden;--p:0;--d:0}
+section{position:absolute;inset:0;display:flex;flex-direction:column}
+.num{font-variant-numeric:tabular-nums;line-height:1}
+.dot{width:22px;height:22px;border-radius:50%;background:currentColor;opacity:calc(.15 + var(--d)*.85)}
+.row{display:flex;align-items:center;gap:8px}
+.grow{flex:1}
+
+/* A: poster */
+#poster{background:color-mix(in srgb,#560d1c,#d02c42 calc(var(--p)*100%));color:#ffcdbd;font-family:LG,Impact,sans-serif;font-size:30px;letter-spacing:.01em}
+#poster .fill{flex:1;position:relative;overflow:hidden;padding:0;min-height:0;width:100%}
+#poster .fill span{position:absolute;left:50%;top:50%;white-space:nowrap;line-height:.72;transform-origin:50% 50%;font-size:200px}
+#poster .fill.open span{color:transparent;-webkit-text-stroke:3px #ffcdbd}
+#poster .line{min-height:60px;padding:0 18px;font-size:46px;line-height:1.1;display:flex;align-items:center;gap:14px}
+#poster .trace{flex:0 0 0px;min-height:0;cursor:pointer}
+#poster .foot{padding:6px 6px 10px}
+#poster .solid{background:#ffcdbd;color:#560d1c}
+#poster .big{flex:1;min-height:84px;font-size:44px}
+
+/* B: chart paper */
+#chart{background:color-mix(in srgb,#eef2ea,#f08a78 calc(var(--p)*100%));color:#1d2430;font-family:OP,sans-serif;font-weight:600;font-size:19px}
+#chart .num{font-weight:800;font-size:min(53vw,296px,34vh);letter-spacing:-.05em;text-align:center;height:.86em;padding-top:.06em}
+#chart .num.unsure{opacity:.32}
+#chart .num.word{font-size:34px;letter-spacing:-.02em;line-height:1.2;height:min(45vw,250px,29vh);display:grid;place-items:center;padding:0 24px}
+#chart .say{height:40px;text-align:center;font-size:30px;font-weight:700;display:flex;justify-content:center;align-items:center;gap:12px}
+#chart .paper{flex:1;min-height:0;touch-action:none;cursor:ew-resize}
+#chart .foot{padding:8px;gap:8px;background:#1d2430;color:#eef2ea}
+#chart .foot button{border-radius:4px}
+#chart .go{flex:1.4;min-height:68px;background:#d8283a;font-size:25px;font-weight:800;color:#fff}
+#chart .alt{flex:1;min-height:68px;background:#39424f}
+#chart text{font-family:OP,sans-serif;font-weight:700}
+
+#chart.ink{background:color-mix(in srgb,#560d1c,#d02c42 calc(var(--p)*100%));color:#ffcdbd;font-family:LG,Impact,sans-serif;font-weight:400;font-size:30px}
+#chart.ink .num{font-family:LG,Impact,sans-serif;font-weight:400;font-stretch:100%;letter-spacing:0;font-size:min(68vw,380px,36vh);line-height:.8;height:.84em;padding-top:.05em;cursor:pointer}
+#chart.ink .num.word{font-size:64px;line-height:1;height:min(45vw,250px,29vh)}
+#chart.ink .num.unsure{opacity:1;color:transparent;-webkit-text-stroke:3px #ffcdbd}
+#chart.ink .say{font-size:40px;font-weight:400;height:48px}
+#chart.ink text{font-family:LG,Impact,sans-serif;font-weight:400}
+#chart.ink .foot{background:none;color:#ffcdbd}
+#chart.ink .foot button{border-radius:0}
+#chart.ink .go{background:#ffcdbd;color:#560d1c;font-size:40px;font-weight:400}
+#chart.ink .alt{background:#7d1a2d;font-size:34px}
+
+/* C: record */
+#record{background:color-mix(in srgb,#2b6780,#f7b9cb calc(var(--p)*100%));color:#fff;font-family:AR,sans-serif;font-weight:600;font-size:18px}
+#record .disc{flex:1;min-height:0;position:relative;touch-action:none;cursor:grab}
+#record .disc svg{position:absolute;width:132%;height:auto;left:-16%;top:50%;transform:translateY(-50%)}
+#record .vinyl{fill:color-mix(in srgb,#1a1512,#b3607a calc(var(--p)*100%))}
+#record .label{position:absolute;left:50%;top:50%;width:79%;aspect-ratio:1;transform:translate(-50%,-50%);border-radius:50%;color:#1a1512;background:#f7b9cb;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:0;text-align:center}
+#record .label.open{background:#1a1512;color:#f7b9cb;box-shadow:inset 0 0 0 4px #f7b9cb}
+#record .label .num{font-stretch:78%;font-weight:800;font-size:min(45vw,252px);letter-spacing:-.04em;line-height:.8}
+#record .label .num.word{font-size:min(19vw,104px);font-stretch:90%;line-height:1}
+#record .label small{font-size:24px;font-weight:700;margin-top:14px;min-height:30px}
+#record .foot{padding:8px 10px 12px;gap:10px}
+#record .foot button{border-radius:40px;min-height:64px;flex:1;background:#173f50}
+#record .foot .go{background:#fff;color:#1a1512;font-weight:800;font-size:22px}
+#record .top,#chart .top{justify-content:space-between;padding:2px 4px;min-height:52px}
+
+/* prototype furniture */
+#bar{background:#fff;color:#000;font:600 14px/1.2 system-ui,sans-serif;display:flex;align-items:center;width:100%;justify-content:center}
+#bar b{min-width:128px;text-align:center}
+#bar button{min-height:50px;font-size:15px}
+#bar button:disabled{opacity:.3}
+#toast{position:absolute;left:12px;right:12px;top:60px;z-index:9;background:#fff;color:#000;font:600 17px/1.35 system-ui,sans-serif;padding:14px 16px;border-radius:6px;pointer-events:none}
+</style></head><body>
+<main id="stage">
+
+<section id="poster">
+  <div class="row top"><button data-act="nav">Sessions</button><button data-act="nav">Tuner</button><span class="grow"></span><span data-t="clock" style="padding:0 16px"></span></div>
+  <button class="fill" data-act="poster"><span class="num">Start</span></button>
+  <div class="line"><i class="dot" data-dot></i><span data-t="say"></span></div>
+  <div class="trace" data-act="swap" role="button" aria-label="Show the paper strip"><svg></svg></div>
+  <div class="foot row" data-when="view"><button data-act="edit" data-t="targetBtn"></button><button data-act="feel" data-t="feel" data-needs-target></button><span class="grow"></span><button data-act="stop" data-run class="solid">Stop</button></div>
+  <div class="foot" data-when="edit">
+    <div class="row"><button data-act="down" class="big" aria-label="Slower">−</button><button data-act="tap" class="big solid" style="flex:2.4">Tap along</button><button data-act="up" class="big" aria-label="Faster">+</button></div>
+    <div class="row"><button data-act="feel" data-t="feel"></button><button data-act="sound" data-t="sound"></button><span class="grow"></span><button data-act="clear">Clear</button><button data-act="edit" class="solid">Done</button></div>
+  </div>
+</section>
+
+<section id="chart" hidden>
+  <div class="row top"><button data-act="nav">Sessions</button><span data-t="clock"></span><button data-act="nav">Tuner</button></div>
+  <div class="num" data-act="swap"></div>
+  <div class="say"><i class="dot" data-dot></i><span data-t="say"></span></div>
+  <div class="paper"><svg></svg></div>
+  <div class="foot">
+    <div class="row" data-needs-target style="justify-content:space-between"><button data-act="feel" data-t="feel"></button><button data-act="sound" data-t="sound"></button><button data-act="clear">Clear target</button></div>
+    <div class="row"><button class="alt" data-act="tap">Tap along</button><button class="go" data-act="toggle" data-t="toggle"></button></div>
+  </div>
+</section>
+
+<section id="record" hidden>
+  <div class="row top"><button data-act="nav">Sessions</button><span data-t="clock"></span><button data-act="nav">Tuner</button></div>
+  <div class="disc"><svg viewBox="-200 -200 400 400"></svg><button class="label" data-act="label"><span class="num"></span><small data-t="say"></small></button></div>
+  <div class="row" style="min-height:52px;justify-content:center" ><i class="dot" data-dot></i><span data-t="targetLine"></span><button data-act="clear" data-needs-target>Clear</button></div>
+  <div class="foot row"><button data-act="tap">Tap along</button><button data-act="feel" data-t="feel" data-needs-target></button><button data-act="sound" data-t="sound" data-idle-target></button><button class="go" data-act="stop" data-run>Stop</button></div>
+</section>
+<div id="toast" hidden role="status"></div>
+</main>
+<nav id="bar" aria-label="Prototype controls"><button id="prev" aria-label="Previous design">◀</button><b id="name"></b><button id="next" aria-label="Next design">▶</button><button id="skip">Skip 1 min</button></nav>
+
+<script>
+{
+const $=(q,e=document)=>e.querySelector(q), $$=(q,e=document)=>[...e.querySelectorAll(q)];
+const stage=$('#stage'), NAMES={poster:'Poster: number',paper:'Poster: paper',chart:'B: Chart paper',record:'C: Record'}, KEYS=Object.keys(NAMES);
+const secOf=v=>v==='paper'?'chart':v;
+const calm=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const S={v:'poster',run:false,t:0,base:113,target:null,feel:false,sound:false,edit:false,hist:[],bpm:null,how:'idle',centre:120,spin:0};
+const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
+
+// --- the pretend band: two tunes with a break between, one rushing, one dragging
+function band(t){
+  const n=Math.floor(t/190),u=t%190,odd=n%2;
+  const real=S.base+(odd?-5*u/165:7*u/165)+.8*Math.sin(u/7)+.5*Math.sin(u/2.9);
+  if(u<4||u>165)return{bpm:null,how:'listening'};
+  if(u<8)return{bpm:real+(S.target?3:-21),how:'unsure'};
+  return{bpm:real,how:'steady'};
+}
+function advance(dt){
+  const before=Math.floor(S.t); S.t+=dt;
+  for(let s=before+1;s<=Math.floor(S.t);s++){const r=band(s);S.hist.push({t:s,bpm:r.how==='steady'?r.bpm:null})}
+  const r=band(S.t);S.bpm=r.bpm;S.how=r.how;
+  if(r.how==='steady'&&S.feel&&S.handover){S.feel=false;S.handover=false}
+}
+// --- actions
+let taps=[],ac;
+const setTarget=b=>{S.target=b===null?null:clamp(Math.round(b),30,300);if(b===null)S.feel=false;localDraw()};
+const act={
+  start(){Object.assign(S,{run:true,t:0,hist:[],edit:false,base:S.target?S.target-2:113,handover:S.feel});advance(0)},
+  stop(){const m=Math.floor(S.t/60),s=Math.floor(S.t%60);Object.assign(S,{run:false,how:'idle',bpm:null,hist:[],feel:false,edit:false});toast(`Session saved, ${m?m+' min ':''}${s} s`)},
+  toggle(){S.run?act.stop():act.start()},
+  poster(){if(!S.run&&!S.edit)act.start()},
+  label(){if(!S.run&&!dragged)act.start()},
+  swap(){if(S.v==='poster'&&S.run)location.hash='paper';else if(S.v==='paper')location.hash='poster'},
+  edit(){S.edit=!S.edit;if(S.edit&&S.target===null)setTarget(S.bpm||120)},
+  clear(){setTarget(null);S.edit=false},
+  up(){setTarget((S.target??120)+1)}, down(){setTarget((S.target??120)-1)},
+  feel(){S.feel=!S.feel;S.handover=false;beat0=performance.now()},
+  sound(){S.sound=!S.sound;if(S.sound){ac??=new AudioContext();ac.resume();if(!S.feel)act.feel()}},
+  tap(){const n=performance.now();if(taps.length&&n-taps.at(-1)>2000)taps=[];taps.push(n);taps=taps.slice(-6);
+    if(taps.length>1)setTarget(60000*(taps.length-1)/(taps.at(-1)-taps[0]));else toast('Keep tapping')},
+  nav(){toast('Only the Live screen is in this prototype')}
+};
+document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(b){act[b.dataset.act]();localDraw()}});
+let toastId;function toast(m){const t=$('#toast');t.textContent=m;t.hidden=false;clearTimeout(toastId);toastId=setTimeout(()=>t.hidden=true,2200)}
+// --- words
+const fmt=s=>`${Math.floor(s/60)}:${String(Math.floor(s%60)).padStart(2,'0')}`;
+function drift(){if(S.target===null||S.how!=='steady')return null;const d=Math.round(S.bpm-S.target);return Math.abs(d)<=1?'On target':`${Math.abs(d)} ${d>0?'ahead':'behind'}`}
+function say(){
+  if(S.edit)return 'Target';
+  if(!S.run)return S.target?`Target ${S.target}`:'';
+  if(S.how==='listening')return 'Listening';
+  if(S.how==='unsure')return 'Still settling';
+  return drift()??'';
+}
+const T={clock:()=>S.run?fmt(S.t):'',say,
+  targetBtn:()=>S.target?`Target ${S.target}`:'Set a target',
+  targetLine:()=>S.target?`Target ${S.target}`:'Spin the record to set a target',
+  feel:()=>S.feel?'Stop flash':'Flash beat',sound:()=>S.sound?'Mute':'Sound',toggle:()=>S.run?'Stop':'Start'};
+
+// --- fit the poster type to its box, stretching it like wood type
+function fit(box,text,open){
+  const s=$('span',box);if(s.textContent!==text)s.textContent=text;box.classList.toggle('open',open);
+  s.style.fontStretch='100%';const W=box.clientWidth-28,w=s.offsetWidth||1,h=200*.72,live=S.run&&!S.edit,max=stage.clientHeight*.5;
+  let sx=W/w,sy=sx;if(live){if(sy*h>max){sx*=max/(sy*h);sy=max/h}box.style.flex=`0 0 ${sy*h+30}px`}
+  else{box.style.flex='';const H=box.clientHeight-28;if(sy*h>H){sx*=H/(sy*h);sy=H/h}}
+  s.style.transform=`translate(-50%,-50%) scale(${sx},${sy})`;
+}
+const path=(pts)=>{let d='',pen=false;for(const p of pts){if(!p){pen=false;continue}d+=(pen?'L':'M')+p[0].toFixed(1)+' '+p[1].toFixed(1);pen=true}return d};
+const ref=()=>{if(S.target)return S.target;const v=S.hist.slice(-180).filter(h=>h.bpm).map(h=>h.bpm).sort((a,b)=>a-b);return v[v.length>>1]??S.bpm??120};
+
+const draw={
+  poster(){
+    const word=S.edit?String(S.target??120):!S.run?'Start':S.bpm?String(Math.round(S.bpm)):'Play';
+    fit($('#poster .fill'),word,S.edit||S.run&&S.how!=='steady');
+    const svg=$('#poster .trace svg'),W=svg.clientWidth,H=svg.clientHeight,span=180,c=ref();$('#poster .trace').style.flex=S.run&&!S.edit?'1 1 60px':'';
+    const x=t=>W-(S.t-t)/span*W,y=b=>clamp(H/2-(b-c)*H/24,3,H-3);
+    let d='';let seg=[];const flush=()=>{if(seg.length>1)d+=`M${seg[0][0]} ${H}`+seg.map(p=>`L${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join('')+`L${seg.at(-1)[0]} ${H}Z`;seg=[]};
+    for(const h of S.hist.slice(-span-1))h.bpm?seg.push([x(h.t),y(h.bpm)]):flush();flush();
+    svg.innerHTML=S.run?`<path d="${d}" fill="#ffcdbd"/>`+(S.target?`<line x1="0" x2="${W}" y1="${H/2}" y2="${H/2}" stroke="#d02c42" stroke-width="4"/>`:''):'';
+  },
+  chart(){
+    const K=S.v==='paper'?{ink:'#ffcdbd',pen:'#ffcdbd',zone:'#d02c42',f:27}:{ink:'#1d2430',pen:'#d8283a',zone:'#9fc4d6',f:19};
+    const n=$('#chart .num'),idle=!S.run;
+    const txt=idle?(S.target?String(S.target):'Press start and play'):S.bpm?String(Math.round(S.bpm)):'Listening';
+    n.textContent=txt;n.classList.toggle('word',!/^\d/.test(txt));n.classList.toggle('unsure',S.how==='unsure'||idle&&!!S.target);
+    const svg=$('#chart .paper svg'),W=svg.clientWidth,H=svg.clientHeight,R=46,px=W/22;
+    const goal=S.target??(S.how==='steady'?ref():S.centre);S.centre+=(goal-S.centre)*(dragging?1:.12);if(Math.abs(goal-S.centre)<.02)S.centre=goal;
+    const x=b=>W/2+(b-S.centre)*px,k=(H-R)/150,y=t=>R+(S.t-t)*k;let o='';
+    if(S.target)o+=`<rect x="${x(S.target-1)}" y="${R}" width="${2*px}" height="${H}" fill="${K.zone}" opacity=".55"/>`;
+    for(let b=Math.floor(S.centre-12);b<=S.centre+12;b++)o+=`<line x1="${x(b)}" x2="${x(b)}" y1="${b%5?R-9:R-16}" y2="${H}" stroke="${K.ink}" stroke-opacity="${b%5?.1:.28}" stroke-width="${b%5?1:1.5}"/>`+(b%5?'':`<text x="${x(b)}" y="22" text-anchor="middle" font-size="${K.f}" fill="${K.ink}">${b}</text>`);
+    for(let t=Math.floor(S.t/10)*10;y(t)<H;t-=10)o+=`<line x1="0" x2="${W}" y1="${y(t)}" y2="${y(t)}" stroke="${K.ink}" stroke-opacity="${t%60?.1:.35}"/>`+(S.run&&t>0&&t%60===0?`<text x="8" y="${y(t)-6}" font-size="${K.f-3}" fill="${K.ink}">${t/60} min</text>`:'');
+    o+=`<line x1="0" x2="${W}" y1="${R}" y2="${R}" stroke="${K.ink}" stroke-width="3"/>`;
+    const pts=S.hist.slice(-160).map(h=>h.bpm&&[clamp(x(h.bpm),4,W-4),y(h.t)]);if(S.how==='steady')pts.push([clamp(x(S.bpm),4,W-4),R]);
+    o+=`<path d="${path(pts)}" fill="none" stroke="${K.pen}" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/>`;
+    if(S.how==='steady'){const a=clamp(x(S.bpm),14,W-14);o+=`<path d="M${a-13} ${R-22}h26L${a} ${R+5}Z" fill="${K.pen}"/>`}
+    if(idle)o+=`<text x="${W/2}" y="${R+58}" text-anchor="middle" font-size="${K.f}" fill="${K.ink}">${S.target?'Slide to change the target':'Slide here to set a target'}</text>`;
+    svg.innerHTML=o;
+  },
+  paper(){draw.chart()},
+  record(){
+    const l=$('#record .label'),n=$('.num',l),txt=S.run?(S.bpm?String(Math.round(S.bpm)):'Play'):'Start';
+    n.textContent=txt;n.classList.toggle('word',!/^\d/.test(txt));l.classList.toggle('open',S.run&&S.how!=='steady');
+    if(dragging){n.textContent=String(S.target);n.classList.remove('word')}
+    const c=ref();let o='<circle r="199" class="vinyl"/>';
+    for(let r=126;r<198;r+=4)o+=`<circle r="${r}" fill="none" stroke="#fff" stroke-opacity=".07"/>`;
+    const at=(age,b)=>{const a=-age/60*2*Math.PI-Math.PI/2,r=131+age/60*17+clamp((b-c)*1.5,-8,8);return[r*Math.cos(a),r*Math.sin(a)]};
+    for(let lap=3;lap>=0;lap--){const pts=S.hist.filter(h=>{const a=S.t-h.t;return a>=lap*60-1&&a<=(lap+1)*60}).map(h=>h.bpm&&at(S.t-h.t,h.bpm));
+      if(lap===0&&S.how==='steady')pts.push(at(0,S.bpm));
+      o+=`<path d="${path(pts)}" fill="none" stroke="#f7b9cb" stroke-opacity="${1-lap*.24}" stroke-width="${lap?2.4:4}" stroke-linecap="round" stroke-linejoin="round"/>`}
+    for(let i=0;i<60;i++){const a=(i*6+S.spin+(S.run?S.t*6:0))*Math.PI/180;o+=`<line x1="${193*Math.cos(a)}" y1="${193*Math.sin(a)}" x2="${198*Math.cos(a)}" y2="${198*Math.sin(a)}" stroke="#fff" stroke-opacity=".5" stroke-width="2"/>`}
+    $('#record .disc svg').innerHTML=o;
+  }
+};
+function localDraw(){
+  const sec=$('#'+secOf(S.v));
+  $$('[data-t]',sec).forEach(e=>{const s=T[e.dataset.t]();if(e.textContent!==s)e.textContent=s});
+  $$('[data-run]',sec).forEach(e=>e.hidden=!S.run);
+  $$('[data-needs-target]',sec).forEach(e=>e.hidden=S.target===null);
+  $$('[data-idle-target]',sec).forEach(e=>e.hidden=S.target===null||S.run);
+  $$('[data-when]',sec).forEach(e=>e.hidden=(e.dataset.when==='edit')!==S.edit);
+  $$('[data-dot]',sec).forEach(e=>e.hidden=!S.feel);
+  $('#skip').disabled=!S.run;
+  draw[S.v]();
+}
+// --- dragging sets the target: up/down on the poster, sideways on the ruler, round on the record
+let dragging=null,dragged=false;
+function drag(el,kind){
+  const ang=e=>{const r=el.getBoundingClientRect();return Math.atan2(e.clientY-r.top-r.height/2,e.clientX-r.left-r.width/2)*180/Math.PI};
+  el.addEventListener('pointerdown',e=>{dragged=false;if(kind==='poster'&&!S.edit)return;
+    if(kind==='record'&&S.run&&e.target.closest('.label'))return;
+    dragging={x:e.clientX,y:e.clientY,a:ang(e),acc:0,from:S.target??Math.round(S.bpm??S.centre),id:e.pointerId,live:false}});
+  addEventListener('pointermove',e=>{if(!dragging||dragging.id!==e.pointerId||secOf(S.v)!==kind)return;
+    const dx=e.clientX-dragging.x,dy=e.clientY-dragging.y;
+    if(!dragging.live){if(Math.hypot(dx,dy)<8)return;dragging.live=dragged=true}
+    let by;if(kind==='poster')by=-dy/9;else if(kind==='chart')by=-dx/(el.clientWidth/22);
+    else{let d=ang(e)-dragging.a;d=((d+540)%360)-180;dragging.a=ang(e);dragging.acc+=d;S.spin+=d;by=dragging.acc/8}
+    setTarget(dragging.from+by)});
+  for(const n of ['pointerup','pointercancel'])addEventListener(n,()=>{if(dragging){dragging=null;localDraw()}});
+}
+drag($('#poster .fill'),'poster');drag($('#chart .paper'),'chart');drag($('#record .disc'),'record');
+// --- flashing: whole screen up to 180 BPM, above that only the dot
+let beat0=0,beatN=-1,last=performance.now(),lastDraw=0;
+function frame(now){
+  const dt=Math.min(.25,(now-last)/1000);last=now;if(S.run)advance(dt);
+  let e=0;if(S.feel&&S.target){const p=(now-beat0)/60000*S.target;e=Math.exp(-(p%1)*4.5);
+    if(Math.floor(p)!==beatN){beatN=Math.floor(p);if(S.sound&&ac){const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime;o.frequency.value=1000;g.gain.setValueAtTime(.3,t);g.gain.exponentialRampToValueAtTime(.001,t+.05);o.connect(g).connect(ac.destination);o.start(t);o.stop(t+.05)}}}
+  stage.style.setProperty('--d',e.toFixed(3));stage.style.setProperty('--p',(calm||S.target>180?0:e*.75).toFixed(3));
+  if(now-lastDraw>(secOf(S.v)==='chart'?50:200)){lastDraw=now;localDraw()}
+  requestAnimationFrame(frame);
+}
+function show(v){S.v=KEYS.includes(v)?v:'poster';S.edit=false;KEYS.forEach(k=>$('#'+secOf(k)).hidden=secOf(k)!==secOf(S.v));$('#chart').classList.toggle('ink',S.v==='paper');$('#name').textContent=NAMES[S.v];localDraw()}
+const step=n=>{location.hash=KEYS[(KEYS.indexOf(S.v)+n+KEYS.length)%KEYS.length]};
+$('#prev').onclick=()=>step(-1);$('#next').onclick=()=>step(1);$('#skip').onclick=()=>{if(S.run)advance(60);localDraw()};
+addEventListener('keydown',e=>{if(e.key==='ArrowLeft')step(-1);if(e.key==='ArrowRight')step(1)});
+addEventListener('hashchange',()=>show(location.hash.slice(1)));addEventListener('resize',localDraw);
+show(location.hash.slice(1));document.fonts.ready.then(localDraw);requestAnimationFrame(frame);
+if(!location.hash)setTimeout(()=>toast('The band here is simulated. Press start, then skip ahead to see a tune unfold.'),300);
+}
+</script></body></html>
