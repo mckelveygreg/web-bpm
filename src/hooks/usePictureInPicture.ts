@@ -1,12 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { beatStatus } from "../beat-status";
-import { driftFrom } from "../drift";
+import {
+  drawBackground,
+  drawFloatingWindow,
+  FLOATING_WINDOW_HEIGHT,
+  FLOATING_WINDOW_WIDTH,
+  loadFloatingWindowFont,
+  type FloatingWindowState,
+} from "../draw-floating-window";
 
-interface PipState {
-  isSessionActive: boolean;
-  bpm: number | null;
-  targetBpm: number | null;
-  isStable: boolean;
+interface PipState extends FloatingWindowState {
+  /** Not drawn. It changes with every piece of audio, which shows that sound is still arriving. */
   audioLevel: number;
 }
 
@@ -15,100 +18,6 @@ const STALE_AFTER_MS = 3000;
 /** Once hidden, the browser may allow a little more audio before it stops the app. */
 const HIDDEN_GRACE_MS = 1000;
 
-const CANVAS_WIDTH = 480;
-const CANVAS_HEIGHT = 270;
-const BG_COLOR = "#121212";
-const TEXT_COLOR = "#ffffff";
-const SECONDARY_COLOR = "#aaaaaa";
-const PURPLE = "#863bff";
-const BIG_FONT_BESIDE_DRIFT = "bold 100px Roboto, Helvetica, Arial, sans-serif";
-
-function drawFrame(ctx: CanvasRenderingContext2D, state: PipState, isPaused: boolean) {
-  const { targetBpm, isStable } = state;
-  const bpm = isPaused ? null : state.bpm;
-  const audioLevel = isPaused ? 0 : state.audioLevel;
-  const w = CANVAS_WIDTH;
-  const h = CANVAS_HEIGHT;
-
-  // Background
-  ctx.fillStyle = BG_COLOR;
-  ctx.fillRect(0, 0, w, h);
-
-  // Subtle border
-  ctx.strokeStyle = PURPLE;
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  ctx.roundRect(2, 2, w - 4, h - 4, 16);
-  ctx.stroke();
-
-  // BPM number
-  const drift = driftFrom(bpm, targetBpm);
-  const bpmX = drift ? w * 0.34 : w / 2;
-  const bpmText = bpm ? bpm.toFixed(1) : "—";
-  ctx.fillStyle = bpm ? TEXT_COLOR : "#666666";
-  ctx.font = drift ? BIG_FONT_BESIDE_DRIFT : "bold 120px Roboto, Helvetica, Arial, sans-serif";
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  ctx.fillText(bpmText, bpmX, h / 2 - 20);
-
-  // "BPM" label
-  ctx.fillStyle = SECONDARY_COLOR;
-  ctx.font = "32px Roboto, Helvetica, Arial, sans-serif";
-  ctx.fillText("BPM", bpmX, h / 2 + 50);
-
-  if (drift) {
-    ctx.fillStyle = drift.color;
-    ctx.fillText(drift.label, w * 0.8, h / 2 + 50);
-    ctx.font = BIG_FONT_BESIDE_DRIFT;
-    ctx.fillText(drift.amount, w * 0.8, h / 2 - 20);
-  }
-
-  // Stability indicator dot + label
-  const status = beatStatus(bpm, isStable);
-  const statusColor = bpm ? status.color : "#555555";
-  const statusLabel = isPaused ? "Paused" : status.label;
-
-  ctx.beginPath();
-  ctx.arc(w / 2 - 50, h / 2 + 90, 8, 0, Math.PI * 2);
-  ctx.fillStyle = statusColor;
-  ctx.fill();
-
-  // Glow effect on dot
-  if (bpm) {
-    ctx.beginPath();
-    ctx.arc(w / 2 - 50, h / 2 + 90, 12, 0, Math.PI * 2);
-    ctx.fillStyle = statusColor + "44";
-    ctx.fill();
-  }
-
-  ctx.fillStyle = SECONDARY_COLOR;
-  ctx.font = "24px Roboto, Helvetica, Arial, sans-serif";
-  ctx.textAlign = "left";
-  ctx.fillText(statusLabel, w / 2 - 34, h / 2 + 97);
-
-  // Audio level bar at bottom
-  if (audioLevel > 0) {
-    const barWidth = w - 60;
-    const barHeight = 8;
-    const barX = 30;
-    const barY = h - 25;
-
-    // Background track
-    ctx.fillStyle = "#333333";
-    ctx.beginPath();
-    ctx.roundRect(barX, barY, barWidth, barHeight, 4);
-    ctx.fill();
-
-    // Fill
-    const fillColor =
-      audioLevel > 0.7 ? "#4caf50" : audioLevel > 0.3 ? "#ff9800" : "#f44336";
-    ctx.fillStyle = fillColor;
-    ctx.beginPath();
-    ctx.roundRect(barX, barY, barWidth * audioLevel, barHeight, 4);
-    ctx.fill();
-  }
-}
-
 export function usePictureInPicture() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -116,11 +25,14 @@ export function usePictureInPicture() {
     isSessionActive: false,
     bpm: null,
     targetBpm: null,
-    isStable: false,
+    isSteady: false,
     audioLevel: 0,
   });
   const staleTimerRef = useRef(0);
   const hiddenAtRef = useRef(0);
+  const isPausedRef = useRef(false);
+  const isFontReadyRef = useRef(false);
+  const isOpeningRef = useRef(false);
   const [isActive, setIsActive] = useState(false);
 
   const isSupported =
@@ -131,8 +43,8 @@ export function usePictureInPicture() {
   // Set up hidden canvas + video on mount
   useEffect(() => {
     const canvas = document.createElement("canvas");
-    canvas.width = CANVAS_WIDTH;
-    canvas.height = CANVAS_HEIGHT;
+    canvas.width = FLOATING_WINDOW_WIDTH;
+    canvas.height = FLOATING_WINDOW_HEIGHT;
     canvasRef.current = canvas;
 
     const video = document.createElement("video");
@@ -142,16 +54,29 @@ export function usePictureInPicture() {
 
     return () => {
       window.clearTimeout(staleTimerRef.current);
-      if (document.pictureInPictureElement) {
+      // Tells a window that is still opening that nothing would draw in it.
+      videoRef.current = null;
+      if (document.pictureInPictureElement === video) {
         document.exitPictureInPicture().catch(() => {});
       }
     };
   }, []);
 
   const draw = useCallback((isPaused = false) => {
+    isPausedRef.current = isPaused;
     const ctx = canvasRef.current?.getContext("2d");
-    if (ctx) drawFrame(ctx, stateRef.current, isPaused);
+    if (!ctx) return;
+    if (isFontReadyRef.current) drawFloatingWindow(ctx, stateRef.current, isPaused);
+    else drawBackground(ctx);
   }, []);
+
+  // Opening doesn't wait for this, because it has to follow the tap closely.
+  useEffect(() => {
+    void loadFloatingWindowFont().then(() => {
+      isFontReadyRef.current = true;
+      if (videoRef.current?.srcObject) draw(isPausedRef.current);
+    });
+  }, [draw]);
 
   // Some browsers stop everything once the app is hidden, so this may be the
   // last drawing. New audio replaces it where the browser keeps going.
@@ -176,30 +101,32 @@ export function usePictureInPicture() {
 
     const canvas = canvasRef.current;
     const video = videoRef.current;
-    if (!canvas || !video) return;
+    if (!canvas || !video || isOpeningRef.current) return;
 
-    // Capture canvas as a video stream
-    const stream = canvas.captureStream(30);
-    video.srcObject = stream;
-    draw();
-    await video.play();
-
-    // Enter PiP
-    try {
-      await video.requestPictureInPicture();
-      setIsActive(true);
-
-      video.addEventListener(
-        "leavepictureinpicture",
-        () => {
-          setIsActive(false);
-          video.pause();
-          video.srcObject = null;
-        },
-        { once: true },
-      );
-    } catch {
+    const turnOff = () => {
       setIsActive(false);
+      video.pause();
+      video.srcObject = null;
+    };
+    const isLeft = () => videoRef.current !== video;
+
+    isOpeningRef.current = true;
+    try {
+      // Capture canvas as a video stream
+      video.srcObject = canvas.captureStream(30);
+      draw();
+      await video.play();
+      if (isLeft()) return turnOff();
+
+      // Enter PiP
+      await video.requestPictureInPicture();
+      video.addEventListener("leavepictureinpicture", turnOff, { once: true });
+      if (isLeft()) await document.exitPictureInPicture();
+      else setIsActive(true);
+    } catch {
+      turnOff();
+    } finally {
+      isOpeningRef.current = false;
     }
   }, [isSupported, draw]);
 

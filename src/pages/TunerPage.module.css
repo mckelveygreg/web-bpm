@@ -1,0 +1,58 @@
+.tuner {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow-y: auto;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* The word takes the height the rest leaves, and stands on the line below it. */
+.word {
+  --tallest: 100cqh;
+  container-type: size;
+  display: flex;
+  align-items: flex-end;
+  flex: 1 0 100px;
+  width: calc(100% - 28px);
+  margin: 14px 14px 10px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+}
+
+button.word {
+  cursor: pointer;
+}
+
+.word:focus-visible {
+  outline: 3px solid currentColor;
+}
+
+.line,
+.problem {
+  display: flex;
+  align-items: center;
+  min-height: 56px;
+  padding: 0 20px;
+}
+
+.line {
+  font-size: min(46px, 11.5vw);
+  line-height: 1.1;
+  white-space: nowrap;
+}
+
+.problem {
+  min-height: 120px;
+}
+
+.pitch {
+  margin-left: auto;
+  padding-left: 14px;
+  font-size: 30px;
+  font-variant-numeric: tabular-nums;
+}

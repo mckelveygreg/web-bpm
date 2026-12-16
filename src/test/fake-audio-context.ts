@@ -10,7 +10,9 @@ export class FakeAudioContext {
   closed = false;
   /** Output level at the moment the context closed. */
   levelAtClose: number | null = null;
-  private readonly createdAt = Date.now();
+  private closedAt = Infinity;
+  /** When its clock began. */
+  protected createdAt = Date.now();
 
   constructor() {
     FakeAudioContext.instances.push(this);
@@ -26,13 +28,27 @@ export class FakeAudioContext {
     return Math.max(
       0,
       ...this.oscillators
-        .filter((osc) => osc.stopTime > this.currentTime)
+        .filter((osc) => osc.startTime <= this.currentTime && osc.stopTime > this.currentTime)
         .map((osc) => osc.output?.gain.value ?? 0),
     );
   }
 
+  /** How many sounds have begun so far. */
+  get soundsPlayed() {
+    const until = Math.min(this.currentTime, this.closedAt);
+    return this.oscillators.filter((osc) => osc.startTime <= until).length;
+  }
+
+  /** What the speaker puts out at a moment on the `Date.now()` clock, in seconds. */
+  sampleAt(seconds: number) {
+    const time = seconds - this.createdAt / 1000;
+    return this.oscillators
+      .filter((osc) => osc.startTime <= time && time < osc.stopTime)
+      .reduce((sum, osc) => sum + 0.3 * Math.sin(2 * Math.PI * osc.frequency.value * time), 0);
+  }
+
   createOscillator() {
-    const osc = new FakeOscillator();
+    const osc = new FakeOscillator(this);
     this.oscillators.push(osc);
     return osc;
   }
@@ -44,6 +60,7 @@ export class FakeAudioContext {
   async close() {
     this.levelAtClose = this.level;
     this.closed = true;
+    this.closedAt = this.currentTime;
   }
 }
 
@@ -51,12 +68,19 @@ class FakeOscillator {
   type = "sine";
   readonly frequency = { value: 440 };
   output: FakeGain | null = null;
+  startTime = Infinity;
   stopTime = Infinity;
+  private readonly ctx: FakeAudioContext;
+  constructor(ctx: FakeAudioContext) {
+    this.ctx = ctx;
+  }
   connect(gain: FakeGain) {
     this.output = gain;
     return gain;
   }
-  start() {}
+  start(time = this.ctx.currentTime) {
+    this.startTime = time;
+  }
   stop(time: number) {
     this.stopTime = time;
   }

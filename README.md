@@ -9,21 +9,25 @@ A mobile-first progressive web app for tracking beats per minute in realtime. Bu
 
 ## Features
 
-- **Realtime BPM detection** — Set or tap a target tempo, then see how far the band drifts from it. Works without drums
-- **Live time-series graph** — Rolling chart shows BPM over the last few minutes so you can spot drift
-- **Stability indicator** — Visual feedback (red → yellow → green) shows how locked-in the tempo is
-- **Target BPM reference** — The target tempo shows as a reference line on the graph
-- **Ambient audio recording** — Optionally capture reference audio for each session (low bitrate, not studio quality)
-- **Session history** — Browse past sessions with full BPM graphs and audio playback
-- **Offline first** — Works without an internet connection after first load (PWA with service worker)
-- **Installable** — Add to your home screen for a native app experience
+- **One tap to start** — The whole screen is the Start button. No target or details needed first
+- **Tempo at a glance** — The band's tempo as wide as the phone, to read from a few feet away. It is outlined while it may still be a guess and solid once it is steady. Works without drums
+- **Tempo history** — The last 3 minutes sit below the number. Tap them for the paper strip, which leans right when you speed up and left when you slow down
+- **Target** — Tap along, drag, or press plus and minus to set one, and change or clear it mid-session. Live says how far ahead or behind you are, and both views mark it
+- **Silent metronome** — The whole screen pulses at the target until the band's tempo is steady. Above 180 BPM, or if your device asks for less motion, only a small dot flashes. Clicks are separate, and off until you turn them on
+- **Floating window** — Keep the tempo in sight while you read music in another app, where the browser supports it
+- **Saved sessions** — Each session opens as a paper strip. Drag along it to hear any moment, and add a name, notes and a star
+- **Audio recording** — On by default, at a low bitrate. Turn it off in Settings, where you can also see the space used and delete unstarred sessions together
+- **Tuner** — Listens as soon as it opens. The note is solid when it's in tune, with reference tones below
+- **Offline first** — Works without an internet connection after the first load, and updates itself when no session is running
+- **Installable** — Add it to your home screen for a native app experience
 - **Screen wake lock** — Keeps your screen on during a session so you can glance at tempo hands-free
 
 ## Tech Stack
 
 - [React](https://react.dev/) + [TypeScript](https://www.typescriptlang.org/)
 - [Vite](https://vite.dev/) + [vite-plugin-pwa](https://vite-pwa-org.netlify.app/)
-- [MUI (Material UI)](https://mui.com/) + [MUI X Charts](https://mui.com/x/react-charts/)
+- Plain CSS and hand-drawn SVG, with the browser's own buttons and dialogs ([why](docs/adr/0001-plain-css-instead-of-material-ui.md))
+- [League Gothic](public/fonts/league-gothic.LICENSE.txt), served with the app so it works offline
 - [fft.js](https://github.com/indutny/fft.js) — Spectrum analysis for tempo tracking
 - [IndexedDB](https://developer.mozilla.org/en-US/docs/Web/API/IndexedDB_API) via [idb](https://github.com/jakearchibald/idb) — Client-side session storage
 
@@ -70,9 +74,9 @@ yarn test:browser
 
 ### Tempo tracking
 
-`src/tempo-tracker.ts` takes microphone audio and a target tempo. It measures how strongly notes are attacked over time, then finds the tempo within 15% of the target that best fits the last 8 seconds. A longer window is steadier; a shorter one reacts faster.
+`src/tempo-tracker.ts` takes microphone audio and, if there is one, a target tempo. It measures how strongly notes are attacked over time, then finds the tempo that best fits the last 8 seconds: within 15% of the target, or from 60 to 180 BPM without one. A longer window is steadier; a shorter one reacts faster.
 
-`yarn accuracy` scores it against real recordings. They are private, so the `recordings/` folder is ignored by git and this check doesn't run in CI. A git worktree without its own copy uses the main checkout's. Each recording needs two files:
+`yarn accuracy` scores it against real recordings, with and without a target. They are private, so the `recordings/` folder is ignored by git and this check doesn't run in CI. A git worktree without its own copy uses the main checkout's. Each recording needs two files:
 
 - `recordings/wav/<name>.wav`: 16-bit mono, for example from `afconvert -f WAVE -d LEI16@48000 -c 1 in.m4a out.wav`
 - `recordings/beats/<name>.pulse.txt`: reference times in seconds, one per line, two per beat (the boom and the chuck)

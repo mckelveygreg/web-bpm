@@ -1,0 +1,55 @@
+.dial {
+  /* Shrinks to what a message below leaves it. */
+  --tallest: min(38svh, 100cqh);
+  container-type: size;
+  display: flex;
+  flex: 1;
+  align-items: center;
+  min-height: 0;
+  padding: 14px;
+  cursor: ns-resize;
+  /* A drag changes the target instead of scrolling. */
+  touch-action: none;
+}
+
+.dial:focus-visible {
+  outline: 3px solid currentColor;
+  outline-offset: -3px;
+}
+
+.line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  min-height: 60px;
+  padding: 0 18px;
+  font-size: min(46px, 11.5vw);
+  line-height: 1.1;
+  white-space: nowrap;
+}
+
+.recording {
+  font-size: 30px;
+}
+
+.keys {
+  display: flex;
+  gap: 8px;
+  padding: 6px 6px 0;
+}
+
+/* Two classes, to win over poster-button. */
+.keys .key,
+.keys .tap {
+  min-height: 84px;
+  font-size: 44px;
+}
+
+.keys .key {
+  flex: 1;
+}
+
+.keys .tap {
+  flex: 2.4;
+}

@@ -16,12 +16,6 @@
     "accuracy": "ACCURACY=1 vitest run"
   },
   "dependencies": {
-    "@emotion/react": "^11.14.0",
-    "@emotion/styled": "^11.14.1",
-    "@mui/icons-material": "^9.6.0",
-    "@mui/material": "^9.6.0",
-    "@mui/system": "^9.6.0",
-    "@mui/x-charts": "^9.19.0",
     "fft.js": "^4.0.4",
     "idb": "^8.0.4",
     "react": "^19.3.1",

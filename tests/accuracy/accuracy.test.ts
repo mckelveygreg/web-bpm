@@ -7,14 +7,18 @@ const recordings = loadRecordings(findRecordings(resolve(import.meta.dirname, ".
 
 /** Nobody sets the target exactly right, so score a few misses too. */
 const TARGET_OFFSETS = [-0.1, -0.05, 0, 0.05, 0.1];
+const aroundTempo = (bpm: number) => TARGET_OFFSETS.map((offset) => Math.round(bpm * (1 + offset)));
 
 describe("accuracy on real recordings", () => {
-  it("averages within 1 BPM, with 95% of readings within 3 BPM", () => {
+  it.each([
+    ["with a target", aroundTempo],
+    ["without a target", () => [null]],
+  ])("averages within 1 BPM, with 95%% of readings within 3 BPM, %s", (_, targetsFor) => {
     expect(recordings.length, "no recordings found in recordings/wav").toBeGreaterThan(0);
 
     const rows = recordings.map(({ name, audio, sampleRate, medianBpm, trueBpmAt }) => {
-      const readings = TARGET_OFFSETS.flatMap((offset) =>
-        listen(audio, sampleRate, Math.round(medianBpm * (1 + offset))),
+      const readings = targetsFor(medianBpm).flatMap((targetBpm) =>
+        listen(audio, sampleRate, targetBpm),
       );
       const errors = readings.flatMap(({ bpm, seconds }) => {
         const truth = trueBpmAt(seconds);

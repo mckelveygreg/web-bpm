@@ -77,4 +77,110 @@ describe("tempo tracker", () => {
 
     expect(listen(audio, SAMPLE_RATE, targetBpm).at(-1)!.bpm).toBeNull();
   });
+
+  it.each([
+    ["without a target", null],
+    ["with a target", 120],
+  ])("is settling until it has heard a full 8 seconds, %s", (_, targetBpm) => {
+    const audio = boomChuck({ sampleRate: SAMPLE_RATE, seconds: 15, bpmAt: () => 117 });
+
+    const tempos = listen(audio, SAMPLE_RATE, targetBpm).filter((r) => r.bpm !== null);
+    const early = tempos.filter((r) => r.seconds < 8);
+    const late = tempos.filter((r) => r.seconds > 8.5);
+
+    expect(early.length).toBeGreaterThan(10);
+    expect(early.every((r) => !r.isSteady)).toBe(true);
+    expect(late.length).toBeGreaterThan(10);
+    expect(late.every((r) => r.isSteady)).toBe(true);
+  });
+
+  it("settles again when the band changes tempo, and when it stops", () => {
+    const band = boomChuck({
+      sampleRate: SAMPLE_RATE,
+      seconds: 35,
+      bpmAt: (t) => (t < 15 ? 117 : 130),
+    });
+    const audio = new Float32Array(SAMPLE_RATE * 45);
+    audio.set(band);
+
+    const readings = listen(audio, SAMPLE_RATE);
+    const between = (from: number, to: number) =>
+      readings.filter((r) => r.seconds > from && r.seconds < to);
+
+    expect(between(10, 15).every((r) => r.isSteady)).toBe(true);
+    expect(between(15, 25).some((r) => r.bpm !== null && !r.isSteady)).toBe(true);
+    expect(between(26, 35).every((r) => r.isSteady)).toBe(true);
+    expect(between(44, 45).some((r) => r.isSteady)).toBe(false);
+  });
+
+  describe("when the target changes partway", () => {
+    const changeAt = 12;
+    const band = boomChuck({ sampleRate: SAMPLE_RATE, seconds: 16, bpmAt: () => 117 });
+    /** Leaves out a reading from the piece of audio the change arrives in. */
+    const readingsAfter = (from: number | null, to: number | null) =>
+      listen(band, SAMPLE_RATE, (t) => (t < changeAt ? from : to)).filter(
+        (r) => r.seconds > changeAt + 0.05,
+      );
+
+    // The band didn't change, and the sound heard so far is a full window.
+    it.each([
+      ["set", null, 120],
+      ["moved", 120, 110],
+      ["cleared", 120, null],
+    ])("stays steady when the target is %s", (_, from, to) => {
+      const readings = readingsAfter(from, to);
+
+      expect(readings.length).toBeGreaterThan(15);
+      expect(readings.every((r) => r.isSteady && Math.abs(r.bpm! - 117) < 0.5)).toBe(true);
+    });
+
+    it("finds the tempo at once when the new target takes it in", () => {
+      const readings = readingsAfter(100, 120);
+
+      expect(readings[0]!.seconds).toBeLessThan(changeAt + 0.3);
+      expect(readings.every((r) => r.isSteady && Math.abs(r.bpm! - 117) < 0.5)).toBe(true);
+    });
+
+    it("reports no tempo once the new target leaves it out", () => {
+      const readings = readingsAfter(120, 100);
+
+      expect(readings.length).toBeGreaterThan(15);
+      expect(readings.every((r) => r.bpm === null && !r.isSteady)).toBe(true);
+    });
+
+    it("is still settling when the target changes before a full 8 seconds", () => {
+      const readings = listen(band, SAMPLE_RATE, (t) => (t < 5 ? null : 120));
+      const early = readings.filter((r) => r.seconds > 5 && r.seconds < 8);
+
+      expect(early.length).toBeGreaterThan(10);
+      expect(early.every((r) => !r.isSteady)).toBe(true);
+    });
+  });
+
+  describe("without a target", () => {
+    const tempos = Array.from({ length: 25 }, (_, i) => 60 + 5 * i);
+
+    it.each(tempos)("reads a steady %i BPM, never at half or double speed", (actual) => {
+      const audio = boomChuck({ sampleRate: SAMPLE_RATE, seconds: 15, bpmAt: () => actual });
+
+      const readings = listen(audio, SAMPLE_RATE).filter((r) => r.seconds > 8);
+
+      expect(readings.length).toBeGreaterThan(30);
+      for (const { bpm } of readings) expect(Math.abs(bpm! - actual)).toBeLessThan(1);
+    });
+
+    it.each([
+      ["silence", 0],
+      ["room noise", 0.003],
+      ["loud noise", 0.2],
+    ])("is never steady in %s", (_, level) => {
+      const noise = createNoise();
+      const audio = Float32Array.from({ length: SAMPLE_RATE * 20 }, () => noise() * level);
+
+      const readings = listen(audio, SAMPLE_RATE);
+
+      expect(readings.length).toBeGreaterThan(0);
+      expect(readings.every((r) => r.bpm === null && !r.isSteady)).toBe(true);
+    });
+  });
 });

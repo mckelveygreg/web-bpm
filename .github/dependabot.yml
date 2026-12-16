@@ -11,12 +11,9 @@ updates:
     groups:
       minor-and-patch:
         update-types: [minor, patch]
-      # These majors only work when their packages move together.
+      # This major only works when its packages move together.
       react:
         patterns: [react, react-dom, "@types/react", "@types/react-dom"]
-        update-types: [major]
-      mui:
-        patterns: ["@mui/*"]
         update-types: [major]
     ignore:
       # Follows the Node version in .nvmrc.

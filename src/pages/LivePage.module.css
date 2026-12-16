@@ -1,0 +1,99 @@
+.live {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.start {
+  flex: 1;
+  min-height: 0;
+  padding: 0 14px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  cursor: pointer;
+}
+
+.start:disabled {
+  cursor: default;
+}
+
+.start:focus-visible {
+  outline: 3px solid currentColor;
+  outline-offset: -3px;
+}
+
+.tempo {
+  position: relative;
+  padding: 14px 14px 16px;
+}
+
+.overPaper {
+  --tallest: min(49vw, 26svh);
+}
+
+/* Lies over the number or the history, so each is still read out as itself. */
+.switch {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.switch:focus-visible {
+  outline: 3px solid var(--pink);
+  outline-offset: -3px;
+}
+
+.line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  min-height: 60px;
+  padding: 0 18px;
+  font-size: min(46px, 11.5vw);
+  line-height: 1.1;
+  white-space: nowrap;
+}
+
+/* Over the Start button, so that waiting doesn't move it. */
+.waiting {
+  position: absolute;
+  inset: auto 20px 84px;
+  font-size: 34px;
+  pointer-events: none;
+}
+
+.recording {
+  margin-left: auto;
+  font-size: 30px;
+}
+
+.history {
+  position: relative;
+  flex: 1 1 60px;
+  min-height: 0;
+}
+
+/* The target's button opens and closes the picker from one place, and the
+   picker keeps Stop's place for Clear, which doesn't close it. So a double tap
+   on either never reaches Stop. */
+.foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 6px 10px;
+}
+
+.end {
+  margin-left: auto;
+}

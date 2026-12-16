@@ -1,0 +1,63 @@
+.page {
+  height: 100%;
+  padding-bottom: 12px;
+  overflow-y: auto;
+}
+
+.section {
+  padding: 14px 6px 12px 20px;
+  border-bottom: 2px solid var(--oxblood-light);
+}
+
+.section:last-child {
+  border-bottom: 0;
+}
+
+/* Two classes, to win over poster-button. */
+.section .recording {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 10px 14px 10px 0;
+}
+
+.big {
+  font-size: 76px;
+  line-height: 0.9;
+  font-variant-numeric: tabular-nums;
+}
+
+.big[data-outlined] {
+  color: transparent;
+  -webkit-text-stroke: 1.5px var(--pink);
+}
+
+.note {
+  font-size: 24px;
+}
+
+.beside {
+  margin-left: 8px;
+}
+
+/* Pulled left, so that the words line up with the text above. */
+.section .delete {
+  margin: 6px 0 0 -14px;
+}
+
+.links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  margin-left: -14px;
+}
+
+.links a {
+  display: inline-flex;
+  align-items: center;
+}
+
+.links button:disabled {
+  opacity: 0.6;
+}

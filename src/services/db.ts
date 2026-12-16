@@ -1,5 +1,6 @@
 import { openDB, type DBSchema, type IDBPDatabase } from "idb";
 import type { Session } from "../types";
+import { forgetUnsavedEdits, leftoverEdits, type SessionEdits } from "./unsaved-edits";
 
 interface WebBpmDB extends DBSchema {
   sessions: {
@@ -23,6 +24,9 @@ function getDb(): Promise<IDBPDatabase<WebBpmDB>> {
         const store = db.createObjectStore("sessions", { keyPath: "id" });
         store.createIndex("by-created", "createdAt");
       },
+    }).then(async (db) => {
+      await saveLeftoverEdits(db);
+      return db;
     });
   }
   return dbPromise;
@@ -49,47 +53,59 @@ export async function deleteSession(id: string): Promise<void> {
   await db.delete("sessions", id);
 }
 
-export async function toggleSessionStarred(id: string): Promise<boolean> {
-  const db = await getDb();
-  const session = await db.get("sessions", id);
-  if (!session) return false;
-  session.starred = !session.starred;
-  await db.put("sessions", session);
-  return session.starred;
+/**
+ * Changes only what is given. It reads and writes in one transaction, so edits
+ * close together can't undo each other, and one that fails leaves the session as it was.
+ */
+export async function editSession(id: string, edits: SessionEdits): Promise<void> {
+  const isSaved = await applyEdits(await getDb(), id, edits);
+  if (!isSaved) throw new Error("This session is no longer saved");
 }
 
-export async function deleteUnstarredSessions(): Promise<number> {
-  const db = await getDb();
-  const all = await db.getAll("sessions");
-  const toDelete = all.filter((s) => !s.starred);
+/** False if there is no such session. */
+async function applyEdits(
+  db: IDBPDatabase<WebBpmDB>,
+  id: string,
+  edits: SessionEdits,
+): Promise<boolean> {
   const tx = db.transaction("sessions", "readwrite");
-  for (const s of toDelete) {
-    void tx.store.delete(s.id);
-  }
-  await tx.done;
-  return toDelete.length;
+  const session = await tx.store.get(id);
+  if (!session) return false;
+  await Promise.all([tx.store.put({ ...session, ...edits }), tx.done]);
+  return true;
 }
 
-export async function getSessionsStorageBreakdown(): Promise<{
-  totalBytes: number;
-  sessionCount: number;
-  audioBytes: number;
-  audioCount: number;
-}> {
-  const db = await getDb();
-  const all = await db.getAll("sessions");
-  let totalBytes = 0;
-  let audioBytes = 0;
-  let audioCount = 0;
-  for (const s of all) {
-    // Rough estimate: JSON size of metadata + time series
-    const metaSize = new Blob([JSON.stringify({ ...s, audioBlob: undefined })]).size;
-    const blobSize = s.audioBlob?.size ?? 0;
-    totalBytes += metaSize + blobSize;
-    if (blobSize > 0) {
-      audioBytes += blobSize;
-      audioCount++;
+/** Finishes what the app closed on, before anything is read. */
+async function saveLeftoverEdits(db: IDBPDatabase<WebBpmDB>): Promise<void> {
+  for (const [id, edits] of leftoverEdits()) {
+    try {
+      await applyEdits(db, id, edits);
+      forgetUnsavedEdits(id);
+    } catch {
+      // They stay for next time, and the sessions still open.
     }
   }
-  return { totalBytes, sessionCount: all.length, audioBytes, audioCount };
+}
+
+/** Deletes these sessions together, except any that have been starred since they were listed. */
+export async function deleteUnstarredSessions(ids: string[]): Promise<void> {
+  const db = await getDb();
+  const tx = db.transaction("sessions", "readwrite");
+  await Promise.all([
+    ...ids.map(async (id) => {
+      const session = await tx.store.get(id);
+      if (session && !session.starred) await tx.store.delete(id);
+    }),
+    tx.done,
+  ]);
+}
+
+/** Roughly how much room the sessions take, in bytes. */
+export async function getSessionsSize(): Promise<number> {
+  const db = await getDb();
+  const sizes = (await db.getAll("sessions")).map((session) => {
+    const withoutAudio = new Blob([JSON.stringify({ ...session, audioBlob: undefined })]);
+    return withoutAudio.size + (session.audioBlob?.size ?? 0);
+  });
+  return sizes.reduce((sum, size) => sum + size, 0);
 }

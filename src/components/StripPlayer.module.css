@@ -1,0 +1,44 @@
+.strip {
+  flex: 1;
+  min-height: 0;
+  cursor: grab;
+  /* A drag winds the paper instead of scrolling. */
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.strip:active {
+  cursor: grabbing;
+}
+
+.strip:focus-visible {
+  outline: 3px solid currentColor;
+  outline-offset: -3px;
+}
+
+.foot {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 64px;
+  padding: 6px 18px 10px 6px;
+  white-space: nowrap;
+}
+
+/* As wide for either word, so the clock stays put. */
+.play {
+  min-width: 84px;
+}
+
+.clock {
+  font-variant-numeric: tabular-nums;
+}
+
+.clock:first-child {
+  padding-left: 12px;
+}
+
+.target {
+  margin-left: auto;
+}

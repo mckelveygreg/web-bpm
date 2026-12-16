@@ -2,26 +2,16 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { registerSW } from "virtual:pwa-register";
 import App from "./App";
-import {
-  markPwaUpdateReady,
-  setPwaRegistration,
-  setPwaUpdateService,
-} from "./services/pwaUpdate";
+import { markUpdateReady } from "./services/pwaUpdate";
 
-const updateSW = registerSW({
+registerSW({
   immediate: true,
-  onNeedRefresh() {
-    markPwaUpdateReady();
-  },
+  // Without this, it reloads at once, even during a session.
+  onNeedReload: markUpdateReady,
   onRegisteredSW(_swUrl, registration) {
-    setPwaRegistration(registration);
-    if (registration) {
-      void registration.update();
-    }
+    void registration?.update();
   },
 });
-
-setPwaUpdateService(updateSW);
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
