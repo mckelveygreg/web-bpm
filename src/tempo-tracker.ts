@@ -4,7 +4,13 @@ import { createOnsetEnvelope } from "./onset-envelope";
 const WINDOW_SECONDS = 8;
 /** Enough for a rough first tempo; the window then grows to full length. */
 const FIRST_READING_SECONDS = 4;
+/** Tempos this far either side of the target are reported. */
 const SEARCH_RANGE = 0.15;
+/**
+ * Tempos this far out are compared too. A tempo outside the range also fits a
+ * false one inside it (90 looks a bit like 135), but fits its true value better.
+ */
+const COMPARE_RANGE = 0.4;
 const BPM_STEP = 0.5;
 const READING_INTERVAL_SECONDS = 0.2;
 /** The beat, the boom-chuck halves and the sixteenth notes all pulse at multiples of the tempo. */
@@ -40,8 +46,8 @@ export function createTempoTracker({ sampleRate, targetBpm }: TempoTrackerOption
   const windowFrames = Math.round(WINDOW_SECONDS * fps);
   const readingFrames = Math.round(READING_INTERVAL_SECONDS * fps);
   const candidates: number[] = [];
-  const highest = targetBpm * (1 + SEARCH_RANGE);
-  for (let bpm = targetBpm * (1 - SEARCH_RANGE); bpm <= highest; bpm += BPM_STEP) {
+  const highest = targetBpm * (1 + COMPARE_RANGE);
+  for (let bpm = targetBpm * (1 - COMPARE_RANGE); bpm <= highest; bpm += BPM_STEP) {
     candidates.push(bpm);
   }
 
@@ -59,15 +65,12 @@ export function createTempoTracker({ sampleRate, targetBpm }: TempoTrackerOption
     );
     const scores = strengths.map((perPulse) => perPulse.reduce((sum, s) => sum + s, 0));
     const best = scores.indexOf(Math.max(...scores));
+    const bpm = candidates[best]! + BPM_STEP * peakOffset(scores, best);
     const regularity = shareOfEnergy(strengths[best]!, windowed);
 
-    return {
-      bpm:
-        regularity < NO_BEAT_REGULARITY
-          ? null
-          : candidates[best]! + BPM_STEP * peakOffset(scores, best),
-      confidence: Math.min(1, regularity / FULL_CONFIDENCE_REGULARITY),
-    };
+    const isNearTarget = Math.abs(bpm / targetBpm - 1) <= SEARCH_RANGE;
+    if (!isNearTarget || regularity < NO_BEAT_REGULARITY) return { bpm: null, confidence: 0 };
+    return { bpm, confidence: Math.min(1, regularity / FULL_CONFIDENCE_REGULARITY) };
   };
 
   return {

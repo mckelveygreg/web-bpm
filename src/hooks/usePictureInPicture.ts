@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { beatStatus } from "../beat-status";
 
 interface PipState {
   bpm: number | null;
   isStable: boolean;
-  confidence: number;
   audioLevel: number;
 }
 
@@ -14,20 +14,8 @@ const TEXT_COLOR = "#ffffff";
 const SECONDARY_COLOR = "#aaaaaa";
 const PURPLE = "#863bff";
 
-function getStabilityColor(isStable: boolean, confidence: number): string {
-  if (isStable) return "#4caf50";
-  if (confidence >= 0.1) return "#ff9800";
-  return "#f44336";
-}
-
-function getStabilityLabel(isStable: boolean, confidence: number): string {
-  if (isStable) return "Locked";
-  if (confidence >= 0.1) return "Settling";
-  return "Listening";
-}
-
 function drawFrame(ctx: CanvasRenderingContext2D, state: PipState) {
-  const { bpm, isStable, confidence, audioLevel } = state;
+  const { bpm, isStable, audioLevel } = state;
   const w = CANVAS_WIDTH;
   const h = CANVAS_HEIGHT;
 
@@ -56,10 +44,9 @@ function drawFrame(ctx: CanvasRenderingContext2D, state: PipState) {
   ctx.fillText("BPM", w / 2, h / 2 + 50);
 
   // Stability indicator dot + label
-  const statusColor = bpm
-    ? getStabilityColor(isStable, confidence)
-    : "#555555";
-  const statusLabel = bpm ? getStabilityLabel(isStable, confidence) : "Idle";
+  const status = beatStatus(bpm, isStable);
+  const statusColor = bpm ? status.color : "#555555";
+  const statusLabel = status.label;
 
   ctx.beginPath();
   ctx.arc(w / 2 - 50, h / 2 + 90, 8, 0, Math.PI * 2);
@@ -108,7 +95,6 @@ export function usePictureInPicture() {
   const stateRef = useRef<PipState>({
     bpm: null,
     isStable: false,
-    confidence: 0,
     audioLevel: 0,
   });
   const rafRef = useRef<number>(0);

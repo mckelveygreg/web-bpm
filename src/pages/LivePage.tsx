@@ -16,7 +16,6 @@ export default function LivePage() {
   pip.update({
     bpm: session.currentBpm,
     isStable: session.isStable,
-    confidence: session.confidence,
     audioLevel: session.audioLevel,
   });
   const [targetBpm, setTargetBpmLocal] = useState<number | null>(() => {
@@ -44,11 +43,14 @@ export default function LivePage() {
     severity: "success" | "error";
   }>({ open: false, message: "", severity: "success" });
 
+  const [isStarting, setIsStarting] = useState(false);
+
   const handleStart = useCallback(
     async (recordAudio: boolean) => {
       if (targetBpm === null) return;
       // The microphone would track the metronome instead of the band.
       metronome.stop();
+      setIsStarting(true);
       try {
         await session.start(recordAudio, targetBpm);
       } catch (err) {
@@ -60,6 +62,8 @@ export default function LivePage() {
               : "Microphone access is required",
           severity: "error",
         });
+      } finally {
+        setIsStarting(false);
       }
     },
     [session, targetBpm, metronome.stop],
@@ -96,7 +100,6 @@ export default function LivePage() {
         isActive={session.isActive}
         bpm={session.currentBpm}
         isStable={session.isStable}
-        confidence={session.confidence}
         audioLevel={session.audioLevel}
       />
 
@@ -107,6 +110,7 @@ export default function LivePage() {
       <Box sx={{ px: 2, mt: 2 }}>
         <LiveControls
           isActive={session.isActive}
+          isStarting={isStarting}
           elapsed={session.elapsed}
           isRecordingAudio={session.isRecordingAudio}
           targetBpm={targetBpm}

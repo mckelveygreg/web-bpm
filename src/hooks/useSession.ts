@@ -15,7 +15,6 @@ export interface SessionMetadata {
 export interface UseSessionReturn {
   currentBpm: number | null;
   isStable: boolean;
-  confidence: number;
   timeSeries: { timestamp: number; bpm: number | null; confidence: number }[];
   isActive: boolean;
   audioLevel: number;
@@ -141,7 +140,6 @@ export function useSession(): UseSessionReturn {
   return {
     currentBpm: bpm.currentBpm,
     isStable: bpm.isStable,
-    confidence: bpm.confidence,
     timeSeries: bpm.timeSeries,
     isActive: bpm.isActive,
     audioLevel: bpm.audioLevel,

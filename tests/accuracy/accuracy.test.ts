@@ -5,12 +5,17 @@ import { loadRecordings } from "./recordings";
 
 const recordings = loadRecordings(resolve(import.meta.dirname, "../../recordings"));
 
+/** Nobody sets the target exactly right, so score a few misses too. */
+const TARGET_OFFSETS = [-0.1, -0.05, 0, 0.05, 0.1];
+
 describe("accuracy on real recordings", () => {
   it("averages within 1 BPM, with 95% of readings within 3 BPM", () => {
     expect(recordings.length, "no recordings found in recordings/wav").toBeGreaterThan(0);
 
     const rows = recordings.map(({ name, audio, sampleRate, medianBpm, trueBpmAt }) => {
-      const readings = listen(audio, sampleRate, Math.round(medianBpm));
+      const readings = TARGET_OFFSETS.flatMap((offset) =>
+        listen(audio, sampleRate, Math.round(medianBpm * (1 + offset))),
+      );
       const errors = readings.flatMap(({ bpm, seconds }) => {
         const truth = trueBpmAt(seconds);
         return truth === null || bpm === null ? [] : [Math.abs(bpm - truth)];

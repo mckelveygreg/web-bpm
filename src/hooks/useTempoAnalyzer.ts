@@ -15,6 +15,7 @@ const MUSIC_MICROPHONE: MediaTrackConstraints = {
   autoGainControl: false,
 };
 
+const CANCELLED = "Session start was cancelled";
 const NO_READING: TempoReading = { bpm: null, confidence: 0 };
 
 function loudness(samples: Float32Array): number {
@@ -30,10 +31,13 @@ export function useTempoAnalyzer() {
 
   const audioContextRef = useRef<AudioContext | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
+  /** Changes on every disconnect, so a start still waiting can tell it was cancelled. */
+  const connectionRef = useRef(0);
   const trackerRef = useRef<TempoTracker | null>(null);
   const timeSeriesRef = useRef<BpmDataPoint[]>([]);
 
   const disconnect = useCallback(async () => {
+    connectionRef.current++;
     for (const track of streamRef.current?.getTracks() ?? []) track.stop();
     streamRef.current = null;
     trackerRef.current = null;
@@ -46,7 +50,15 @@ export function useTempoAnalyzer() {
 
   const start = useCallback(
     async (targetBpm: number): Promise<MediaStream> => {
+      const connection = connectionRef.current;
+      const wasCancelled = () => connection !== connectionRef.current;
+
       const stream = await navigator.mediaDevices.getUserMedia({ audio: MUSIC_MICROPHONE });
+      if (wasCancelled()) {
+        // The page was left while the permission prompt was open.
+        for (const track of stream.getTracks()) track.stop();
+        throw new Error(CANCELLED);
+      }
       streamRef.current = stream;
 
       try {
@@ -54,6 +66,7 @@ export function useTempoAnalyzer() {
         audioContextRef.current = ctx;
         await ctx.resume();
         await ctx.audioWorklet.addModule(audioTapUrl);
+        if (wasCancelled()) throw new Error(CANCELLED);
 
         const newTracker = () => createTempoTracker({ sampleRate: ctx.sampleRate, targetBpm });
         trackerRef.current = newTracker();
@@ -125,7 +138,6 @@ export function useTempoAnalyzer() {
 
   return {
     currentBpm: reading.bpm,
-    confidence: reading.confidence,
     isStable: reading.confidence > LOCKED_CONFIDENCE,
     timeSeries,
     isActive,

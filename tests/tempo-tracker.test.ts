@@ -66,4 +66,15 @@ describe("tempo tracker", () => {
 
     expect(Math.abs(last.bpm! - 92)).toBeLessThan(0.5);
   });
+
+  it.each([
+    [100, 120],
+    [90, 120],
+    [145, 120],
+    [117, 100],
+  ])("reports no tempo when playing at %i with the target at %i", (actual, targetBpm) => {
+    const audio = boomChuck({ sampleRate: SAMPLE_RATE, seconds: 20, bpmAt: () => actual });
+
+    expect(listen(audio, SAMPLE_RATE, targetBpm).at(-1)!.bpm).toBeNull();
+  });
 });
