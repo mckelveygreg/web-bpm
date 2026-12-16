@@ -113,7 +113,10 @@ export function installFakeMicrophone(sampleRate: number) {
     /** The room makes this sound: everything still listening hears it. */
     play(samples: Float32Array) {
       for (const { stream, ctx, tap } of taps) {
-        if (isLive(stream) && ctx.state === "running") tap.port.onmessage?.({ data: samples });
+        if (ctx.state !== "running") continue;
+        // As in Chromium, a stopped microphone sends silence until its context closes.
+        const data = isLive(stream) ? samples : new Float32Array(samples.length);
+        tap.port.onmessage?.({ data });
       }
       for (const recorder of recorders) {
         if (isLive(recorder.stream)) recorder.ondataavailable?.({ data: new Blob(["x"]) });

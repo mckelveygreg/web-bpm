@@ -176,18 +176,174 @@ it("says so on another tab when a session fails to save", async () => {
   expect(screen.getByText("Failed to save session")).toBeTruthy();
 });
 
+const fakeLock = () => ({ release: vi.fn(async () => {}) });
+
+function stubWakeLock(request: () => Promise<ReturnType<typeof fakeLock>>) {
+  vi.stubGlobal("navigator", Object.assign(Object.create(navigator), { wakeLock: { request } }));
+}
+
+/** Holds the first wake lock request until `grant`; later ones get `next`. */
+function holdWakeLock(next = fakeLock()) {
+  let resolveFirst = (_lock: typeof next) => {};
+  const first = new Promise<typeof next>((resolve) => (resolveFirst = resolve));
+  stubWakeLock(vi.fn(async () => next).mockReturnValueOnce(first));
+  return { grant: (lock: typeof next) => act(async () => resolveFirst(lock)) };
+}
+
 it.each([
   ["you stop", () => press("Stop")],
   ["the app closes", async () => cleanup()],
 ])("lets the screen sleep when %s before the wake lock arrives", async (_, finish) => {
-  const lock = { release: vi.fn(async () => {}) };
-  let grant = (_lock: typeof lock) => {};
-  const request = () => new Promise<typeof lock>((resolve) => (grant = resolve));
-  vi.stubGlobal("navigator", Object.assign(Object.create(navigator), { wakeLock: { request } }));
+  const lock = fakeLock();
+  const { grant } = holdWakeLock();
   await press("Start Session");
 
   await finish();
-  await act(async () => grant(lock));
+  await grant(lock);
 
   expect(lock.release).toHaveBeenCalledOnce();
+});
+
+/** Holds the next audio context to close in the middle of closing until `finish`. */
+function holdClose() {
+  let finish = () => {};
+  const close = vi.spyOn(AudioContext.prototype, "close").mockReturnValueOnce(
+    new Promise((resolve) => (finish = resolve)),
+  );
+  return {
+    finish: () => act(async () => finish()),
+    /** The closing context reports a change of state, such as a late resume. */
+    changeState() {
+      const ctx = close.mock.contexts[0] as AudioContext;
+      ctx.onstatechange?.(new Event("statechange"));
+    },
+  };
+}
+
+it("saves a stopped session as it was when another starts before its audio closes", async () => {
+  const type = (label: string, value: string) =>
+    fireEvent.change(screen.getByLabelText(label), { target: { value } });
+  const closing = holdClose();
+  const firstStartedAt = new Date();
+  type("Session name", "First set");
+  await press("Start Session");
+  await bandPlays(5);
+  await press("Stop");
+
+  type("Session name", "Second set");
+  type("Target BPM", "90");
+  const secondStartedAt = new Date();
+  await press("Start Session");
+  await bandPlays(8);
+  await closing.finish();
+  await press("Stop");
+
+  const [first, second] = vi.mocked(saveSession).mock.calls.map(([session]) => session);
+  expect(first).toMatchObject({
+    name: "First set",
+    createdAt: firstStartedAt,
+    duration: 5000,
+    targetBpm: 120,
+  });
+  expect(first!.bpmTimeSeries.at(-1)!.timestamp).toBe(5000);
+  expect(second).toMatchObject({
+    name: "Second set",
+    createdAt: secondStartedAt,
+    duration: 8000,
+    targetBpm: 90,
+  });
+  expect(second!.bpmTimeSeries.at(-1)!.timestamp).toBe(8000);
+  expect(second!.id).not.toBe(first!.id);
+});
+
+it("keeps the new session's wake lock when the old session's audio closes", async () => {
+  const [first, second] = [fakeLock(), fakeLock()];
+  stubWakeLock(vi.fn(async () => second).mockResolvedValueOnce(first));
+  const closing = holdClose();
+  await press("Start Session");
+  await press("Stop");
+  expect(first.release).toHaveBeenCalledOnce();
+
+  await press("Start Session");
+  await closing.finish();
+  expect(second.release).not.toHaveBeenCalled();
+
+  await press("Stop");
+  expect(second.release).toHaveBeenCalledOnce();
+});
+
+it("lets the screen sleep after the new session when the old wake lock was slow to release", async () => {
+  const [first, second] = [fakeLock(), fakeLock()];
+  let released = () => {};
+  first.release.mockReturnValueOnce(new Promise((resolve) => (released = resolve)));
+  stubWakeLock(vi.fn(async () => second).mockResolvedValueOnce(first));
+  await press("Start Session");
+  await press("Stop");
+  await press("Start Session");
+  await act(async () => released());
+
+  await press("Stop");
+  expect(second.release).toHaveBeenCalledOnce();
+});
+
+it("keeps only the new session's wake lock when the old request is granted late", async () => {
+  const [first, second] = [fakeLock(), fakeLock()];
+  const { grant } = holdWakeLock(second);
+  await press("Start Session");
+  await press("Stop");
+  await press("Start Session");
+  await grant(first);
+
+  expect(first.release).toHaveBeenCalledOnce();
+  expect(second.release).not.toHaveBeenCalled();
+
+  await press("Stop");
+  expect(second.release).toHaveBeenCalledOnce();
+});
+
+it("ignores the old session's audio once a new session is listening", async () => {
+  const closing = holdClose();
+  await press("Start Session");
+  await bandPlays(5);
+  await press("Stop");
+  await press("Start Session");
+  await bandPlays(14);
+  closing.changeState();
+  await bandPlays(1);
+  await closing.finish();
+  await press("Stop");
+
+  const series = vi.mocked(saveSession).mock.calls[1]![0].bpmTimeSeries;
+  const times = series.map((p) => p.timestamp);
+  expect(times.at(-1)).toBe(15_000);
+  expect(times.slice(1).every((t, i) => t - times[i]! === 1000)).toBe(true);
+  expect(series.at(-1)!.bpm).toBeCloseTo(117, 0);
+});
+
+/** Holds the next recording to stop in the middle of finishing until `finish`. */
+function holdRecording() {
+  const stop = MediaRecorder.prototype.stop;
+  let finish = () => {};
+  vi.spyOn(MediaRecorder.prototype, "stop").mockImplementationOnce(function (this: MediaRecorder) {
+    finish = () => stop.call(this);
+  });
+  return { finish: () => act(async () => finish()) };
+}
+
+it("saves once, with its recording, when you press Stop again while the recording finishes", async () => {
+  const recording = holdRecording();
+  await press("Start Session");
+  await bandPlays(5);
+  await press("Stop");
+  await press("Stop");
+
+  expect(screen.queryByRole("button", { name: "Start Session" })).toBeNull();
+  expect(saveSession).not.toHaveBeenCalled();
+
+  await recording.finish();
+  expect(saveSession).toHaveBeenCalledOnce();
+  expect(vi.mocked(saveSession).mock.calls[0]![0].audioBlob?.size).toBe(5);
+
+  await press("Start Session");
+  expect(button("Stop").disabled).toBe(false);
 });
