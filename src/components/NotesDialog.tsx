@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useModal } from "../hooks/useModal";
-import type { SessionEdits } from "../services/db";
+import type { SessionEdits } from "../services/unsaved-edits";
 import styles from "./NotesDialog.module.css";
 
 interface NotesDialogProps {

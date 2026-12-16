@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef } from "react";
 import type { NoticeContent } from "../components/Notice";
-import { editSession, type SessionEdits } from "../services/db";
+import { editSession } from "../services/db";
+import { forgetUnsavedEdits, keepUnsavedEdits, type SessionEdits } from "../services/unsaved-edits";
 
 /** A pause in typing this long saves what was typed. */
 const PAUSE_MS = 400;
@@ -26,10 +27,14 @@ export function useSessionEdits(id: string, onNotice: (notice: NoticeContent) =>
     const edits = unsavedRef.current;
     if (Object.keys(edits).length === 0) return;
     unsavedRef.current = {};
+    const sent = latestRef.current;
     // Sent without waiting for an earlier save, so that leaving always sends
     // everything before the list is read. The database keeps them in order.
     editSession(id, edits).then(
       () => {
+        const isAllSaved =
+          latestRef.current === sent && Object.keys(unsavedRef.current).length === 0;
+        if (isAllSaved) forgetUnsavedEdits(id);
         if (hasFailedRef.current) onNotice({ message: "Changes saved", kind: "success" });
         hasFailedRef.current = false;
       },
@@ -53,17 +58,19 @@ export function useSessionEdits(id: string, onNotice: (notice: NoticeContent) =>
     (edits: SessionEdits) => {
       latestRef.current = { ...latestRef.current, ...edits };
       unsavedRef.current = { ...unsavedRef.current, ...edits };
+      keepUnsavedEdits(id, latestRef.current);
       clearTimeout(timerRef.current);
       timerRef.current = setTimeout(save, PAUSE_MS);
     },
-    [save],
+    [id, save],
   );
 
   const discard = useCallback(() => {
     clearTimeout(timerRef.current);
     latestRef.current = {};
     unsavedRef.current = {};
-  }, []);
+    forgetUnsavedEdits(id);
+  }, [id]);
 
   useEffect(() => {
     const saveIfHidden = () => {

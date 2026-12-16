@@ -196,6 +196,30 @@ test("edits made all at once are all kept, with everything the session had", asy
   }
 });
 
+test("closing the app straight after typing loses nothing", async ({ page }) => {
+  await store(page, [oldSession]);
+  await openSessions(page);
+  await row(page, "Barn dance").click();
+  await page.getByRole("button", { name: "Name and notes" }).click();
+  await page.getByRole("textbox", { name: "Name" }).fill("Porch");
+  await page.reload();
+
+  await page.getByRole("button", { name: "Sessions" }).click();
+  await row(page, "Porch").click();
+  await expect(page.getByText("Second tune ran away from us")).toBeVisible();
+  await expect(page.getByText("114 BPM")).toBeVisible();
+
+  // Done with, so it can't come back over a later name.
+  await page.getByRole("button", { name: "Name and notes" }).click();
+  await page.getByRole("textbox", { name: "Name" }).fill("Kitchen");
+  await page.getByRole("button", { name: "Done" }).click();
+  await page.getByRole("button", { name: "Sessions" }).click();
+  await expect(row(page, "Kitchen")).toBeVisible();
+  expect(await page.evaluate(() => Object.keys(localStorage))).not.toContain("unsavedEdits:old");
+  await openSessions(page);
+  await expect(row(page, "Kitchen")).toBeVisible();
+});
+
 test("a session is deleted from inside it, once that is confirmed", async ({ page }) => {
   await store(page, [oldSession, { ...oldSession, id: "older", name: "Porch", createdAt: new Date(2026, 3, 1) }]);
   await openSessions(page);

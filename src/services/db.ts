@@ -1,5 +1,6 @@
 import { openDB, type DBSchema, type IDBPDatabase } from "idb";
 import type { Session } from "../types";
+import { forgetUnsavedEdits, leftoverEdits, type SessionEdits } from "./unsaved-edits";
 
 interface WebBpmDB extends DBSchema {
   sessions: {
@@ -23,6 +24,9 @@ function getDb(): Promise<IDBPDatabase<WebBpmDB>> {
         const store = db.createObjectStore("sessions", { keyPath: "id" });
         store.createIndex("by-created", "createdAt");
       },
+    }).then(async (db) => {
+      await saveLeftoverEdits(db);
+      return db;
     });
   }
   return dbPromise;
@@ -49,19 +53,38 @@ export async function deleteSession(id: string): Promise<void> {
   await db.delete("sessions", id);
 }
 
-/** What can be changed once a session is saved. */
-export type SessionEdits = Partial<Pick<Session, "name" | "notes" | "starred">>;
-
 /**
  * Changes only what is given. It reads and writes in one transaction, so edits
  * close together can't undo each other, and one that fails leaves the session as it was.
  */
 export async function editSession(id: string, edits: SessionEdits): Promise<void> {
-  const db = await getDb();
+  const isSaved = await applyEdits(await getDb(), id, edits);
+  if (!isSaved) throw new Error("This session is no longer saved");
+}
+
+/** False if there is no such session. */
+async function applyEdits(
+  db: IDBPDatabase<WebBpmDB>,
+  id: string,
+  edits: SessionEdits,
+): Promise<boolean> {
   const tx = db.transaction("sessions", "readwrite");
   const session = await tx.store.get(id);
-  if (!session) throw new Error("This session is no longer saved");
+  if (!session) return false;
   await Promise.all([tx.store.put({ ...session, ...edits }), tx.done]);
+  return true;
+}
+
+/** Finishes what the app closed on, before anything is read. */
+async function saveLeftoverEdits(db: IDBPDatabase<WebBpmDB>): Promise<void> {
+  for (const [id, edits] of leftoverEdits()) {
+    try {
+      await applyEdits(db, id, edits);
+      forgetUnsavedEdits(id);
+    } catch {
+      // They stay for next time, and the sessions still open.
+    }
+  }
 }
 
 export async function deleteUnstarredSessions(): Promise<number> {
