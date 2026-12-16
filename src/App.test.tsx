@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import App from "../src/App";
-import { saveSession } from "../src/services/db";
-import { installFakeMicrophone } from "./support/fake-microphone";
-import { boomChuck } from "./support/synth";
+import App from "./App";
+import { saveSession } from "./services/db";
+import { installFakeMicrophone } from "./test/fake-microphone";
+import { boomChuck } from "../tests/support/synth";
 
-vi.mock("../src/services/db", () => ({
+vi.mock("./services/db", () => ({
   saveSession: vi.fn(async () => {}),
   getAllSessions: async () => [],
   getSessionsStorageBreakdown: async () => ({
@@ -132,4 +132,35 @@ it("won't start a second session while the first waits for microphone permission
 
   await act(async () => allow());
   expect(button("Live · running")).toBeTruthy();
+});
+
+it("says so on another tab when a session fails to start", async () => {
+  let deny = () => {};
+  mic.getUserMedia.mockReturnValueOnce(
+    new Promise((_, reject) => {
+      deny = () => reject(new Error("Permission denied"));
+    }),
+  );
+
+  await press("Start Session");
+  await press("Sessions");
+  await act(async () => deny());
+
+  expect(screen.getByText("Permission denied")).toBeTruthy();
+});
+
+it("says so on another tab when a session fails to save", async () => {
+  let fail = () => {};
+  vi.mocked(saveSession).mockReturnValueOnce(
+    new Promise((_, reject) => {
+      fail = () => reject(new Error("Disk full"));
+    }),
+  );
+
+  await press("Start Session");
+  await press("Stop");
+  await press("Sessions");
+  await act(async () => fail());
+
+  expect(screen.getByText("Failed to save session")).toBeTruthy();
 });

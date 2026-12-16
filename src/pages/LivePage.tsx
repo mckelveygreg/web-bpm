@@ -1,5 +1,5 @@
 import { useCallback, useState } from "react";
-import { Box, Snackbar, Alert } from "@mui/material";
+import { Box } from "@mui/material";
 import BpmDisplay from "../components/BpmDisplay";
 import RealtimeChart from "../components/RealtimeChart";
 import LiveControls from "../components/LiveControls";
@@ -7,7 +7,17 @@ import { useCurrentSession } from "../session-context";
 import { useMetronome } from "../hooks/useMetronome";
 import { usePictureInPicture } from "../hooks/usePictureInPicture";
 
-export default function LivePage() {
+export interface SessionNotice {
+  message: string;
+  severity: "success" | "error";
+}
+
+interface LivePageProps {
+  /** Reports how a start or stop went, even if the page has been left by then. */
+  onNotice: (notice: SessionNotice) => void;
+}
+
+export default function LivePage({ onNotice }: LivePageProps) {
   const session = useCurrentSession();
   const metronome = useMetronome();
   const pip = usePictureInPicture();
@@ -37,11 +47,6 @@ export default function LivePage() {
     },
     [metronome.isPlaying, metronome.setBpm],
   );
-  const [snack, setSnack] = useState<{
-    open: boolean;
-    message: string;
-    severity: "success" | "error";
-  }>({ open: false, message: "", severity: "success" });
 
   const handleStart = useCallback(
     async (recordAudio: boolean) => {
@@ -51,8 +56,7 @@ export default function LivePage() {
       try {
         await session.start(recordAudio, targetBpm);
       } catch (err) {
-        setSnack({
-          open: true,
+        onNotice({
           message:
             err instanceof Error
               ? err.message
@@ -61,25 +65,23 @@ export default function LivePage() {
         });
       }
     },
-    [session, targetBpm, metronome.stop],
+    [session, targetBpm, metronome.stop, onNotice],
   );
 
   const handleStop = useCallback(async () => {
     try {
       const saved = await session.stop();
-      setSnack({
-        open: true,
+      onNotice({
         message: `Session "${saved.name}" saved`,
         severity: "success",
       });
     } catch {
-      setSnack({
-        open: true,
+      onNotice({
         message: "Failed to save session",
         severity: "error",
       });
     }
-  }, [session]);
+  }, [session, onNotice]);
 
   return (
     <Box
@@ -128,20 +130,6 @@ export default function LivePage() {
           onPipToggle={pip.toggle}
         />
       </Box>
-
-      <Snackbar
-        open={snack.open}
-        autoHideDuration={4000}
-        onClose={() => setSnack((s) => ({ ...s, open: false }))}
-      >
-        <Alert
-          severity={snack.severity}
-          onClose={() => setSnack((s) => ({ ...s, open: false }))}
-          variant="filled"
-        >
-          {snack.message}
-        </Alert>
-      </Snackbar>
     </Box>
   );
 }

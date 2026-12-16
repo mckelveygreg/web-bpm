@@ -20,6 +20,5 @@
     "erasableSyntaxOnly": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["vite.config.ts", "vitest.config.ts", "tests", "src/fft.d.ts"],
-  "exclude": ["tests/**/*.tsx", "tests/support/fake-microphone.ts"]
+  "include": ["vite.config.ts", "vitest.config.ts", "tests", "src/fft.d.ts"]
 }

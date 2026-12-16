@@ -27,6 +27,7 @@ export interface UseSessionReturn {
   stop: () => Promise<Session>;
 }
 
+/** Creates a session. Only SessionProvider calls this; pages use `useCurrentSession`. */
 export function useSession(): UseSessionReturn {
   const bpm = useTempoAnalyzer();
   const recorder = useAudioRecorder();

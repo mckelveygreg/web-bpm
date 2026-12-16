@@ -24,5 +24,5 @@
     "noUncheckedIndexedAccess": true,
     "forceConsistentCasingInFileNames": true
   },
-  "include": ["src", "tests/**/*.tsx", "tests/support/fake-microphone.ts"]
+  "include": ["src"]
 }
