@@ -2,6 +2,10 @@ import { median } from "./median";
 import { LONGEST_WAIT_MS, steadyStretches, type SteadyPoint } from "./steady-stretches";
 import type { BpmDataPoint } from "./types";
 
+/** The paper's height in time, below the ruler. */
+export const SECONDS_SHOWN = 150;
+export const RULER_HEIGHT = 46;
+
 /** The middle of blank paper with no target. */
 const ANY_TEMPO = 120;
 

@@ -1,0 +1,55 @@
+.session {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.missing {
+  padding: 18px 20px;
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 10px 20px 12px;
+}
+
+.number {
+  --tallest: 88px;
+  flex: none;
+  width: 116px;
+}
+
+.facts {
+  min-width: 0;
+  font-size: 26px;
+}
+
+.facts h1 {
+  font: inherit;
+}
+
+/* A long name takes a second line and then stops. */
+.facts .name {
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: 32px;
+  line-height: 1.1;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+/* Long notes scroll, so the strip keeps its room. */
+.details {
+  flex: none;
+  max-height: 16svh;
+  padding: 4px 20px 10px;
+  overflow-y: auto;
+  font-size: 24px;
+}
+
+.notes {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

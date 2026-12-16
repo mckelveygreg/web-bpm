@@ -1,0 +1,195 @@
+// @vitest-environment jsdom
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import App from "./App";
+import { installFakeMicrophone } from "./test/fake-microphone";
+import type { BpmDataPoint, Session } from "./types";
+
+let saved: Session[];
+vi.mock("./services/db", () => ({
+  getAllSessions: async () => saved,
+  getSession: async (id: string) => saved.find((session) => session.id === id),
+  getSessionsStorageBreakdown: async () => ({
+    totalBytes: 0,
+    sessionCount: 0,
+    audioBytes: 0,
+    audioCount: 0,
+  }),
+}));
+
+/** Stands in for the browser's audio player, which jsdom lacks. It never learns any lengths. */
+class FakeAudio extends EventTarget {
+  static latest: FakeAudio | null = null;
+  paused = true;
+  currentTime = 0;
+  duration = NaN;
+  seeking = false;
+  seekable = { length: 0 };
+  allowPlay = () => {};
+  constructor() {
+    super();
+    FakeAudio.latest = this;
+  }
+  play() {
+    this.paused = false;
+    return new Promise<void>((resolve) => (this.allowPlay = resolve));
+  }
+  pause() {
+    this.paused = true;
+  }
+}
+
+beforeEach(() => {
+  installFakeMicrophone(48000);
+  FakeAudio.latest = null;
+  vi.stubGlobal("Audio", FakeAudio);
+  URL.createObjectURL = () => "blob:audio";
+  URL.revokeObjectURL = () => {};
+});
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  Reflect.deleteProperty(URL, "createObjectURL");
+  Reflect.deleteProperty(URL, "revokeObjectURL");
+  localStorage.clear();
+});
+
+/** A reading every second, each at the next of these tempos. */
+const readings = (bpms: (number | null)[], more: Partial<BpmDataPoint> = {}): BpmDataPoint[] =>
+  bpms.map((bpm, i) => ({ timestamp: (i + 1) * 1000, bpm, confidence: 1, ...more }));
+
+const session = (more: Partial<Session>): Session => ({
+  id: "one",
+  name: "Session 12/1/2026",
+  venue: "",
+  genre: "",
+  notes: "",
+  createdAt: new Date(2026, 11, 1, 19, 30),
+  duration: 60_000,
+  targetBpm: null,
+  bpmTimeSeries: [],
+  ...more,
+});
+
+async function press(name: string | RegExp) {
+  await act(async () => fireEvent.click(screen.getByRole("button", { name })));
+}
+
+async function showList(...sessions: Session[]) {
+  saved = sessions;
+  render(<App />);
+  await press("Sessions");
+}
+
+const strip = () => screen.getByRole("slider", { name: "Moment" });
+const moment = () => strip().getAttribute("aria-valuetext");
+const pressKey = (key: string) => act(async () => fireEvent.keyDown(strip(), { key }));
+
+it("says how to make a first session when there are none", async () => {
+  await showList();
+  expect(screen.getByText(/press Start/)).toBeTruthy();
+});
+
+it("lists the median tempo, leaving out guesses", async () => {
+  await showList(
+    session({
+      bpmTimeSeries: [
+        ...readings([60, 60, 60, 60, 60], { isSettling: true }),
+        ...readings([null, 100, 101, 140]).map((r) => ({ ...r, timestamp: r.timestamp + 5000 })),
+      ],
+    }),
+  );
+  expect(screen.getByRole("button", { name: /^101 BPM\s*Dec 1, 2026/ })).toBeTruthy();
+});
+
+it("says so when a session never had a steady tempo", async () => {
+  await showList(session({ bpmTimeSeries: readings([90, 120], { isSettling: true }) }));
+  await press(/^No steady tempo/);
+  expect(screen.getByText("No steady tempo")).toBeTruthy();
+});
+
+it("shows the paper strip and no player for a session without audio", async () => {
+  await showList(session({ bpmTimeSeries: readings(Array(60).fill(120)) }));
+  await press(/^120 BPM/);
+  expect(screen.queryByRole("button", { name: "Play" })).toBeNull();
+
+  await pressKey("ArrowUp");
+  expect(moment()).toBe("0:05, 120 BPM");
+  await pressKey("End");
+  expect(moment()).toBe("1:00, 120 BPM");
+  await pressKey("ArrowUp");
+  expect(moment()).toBe("1:00, 120 BPM");
+  await pressKey("Home");
+  expect(strip().getAttribute("aria-valuenow")).toBe("0");
+});
+
+it("shows the target there was at each moment, starting with the first", async () => {
+  const targets = [110, null, 130];
+  const bpmTimeSeries = readings(Array(30).fill(120)).map((reading, i) => ({
+    ...reading,
+    targetBpm: targets[Math.floor(i / 10)]!,
+  }));
+  await showList(session({ bpmTimeSeries, targetBpm: 130 }));
+  await press(/^120 BPM/);
+
+  expect(screen.getByText("Target 110")).toBeTruthy();
+  await pressKey("ArrowUp");
+  expect(moment()).toBe("0:05, 120 BPM, target 110");
+  for (let i = 0; i < 2; i++) await pressKey("ArrowUp");
+  expect(moment()).toBe("0:15, 120 BPM");
+  expect(screen.queryByText(/^Target/)).toBeNull();
+  await pressKey("End");
+  expect(screen.getByText("Target 130")).toBeTruthy();
+});
+
+it("uses an older session's one target throughout", async () => {
+  await showList(session({ bpmTimeSeries: readings(Array(30).fill(120)), targetBpm: 118 }));
+  await press(/^120 BPM/);
+  expect(screen.getByText("Target 118")).toBeTruthy();
+  await pressKey("End");
+  expect(moment()).toBe("0:30, 120 BPM, target 118");
+});
+
+it("moves audio that isn't ready yet once it is", async () => {
+  await showList(session({ bpmTimeSeries: readings(Array(30).fill(120)), audioBlob: new Blob(["x"]) }));
+  await press(/^120 BPM/);
+  const audio = FakeAudio.latest!;
+  await pressKey("ArrowUp");
+  await press("Play");
+  expect(audio.currentTime).toBe(0);
+
+  await act(async () => audio.dispatchEvent(new Event("loadedmetadata")));
+  expect(audio.currentTime).toBe(5);
+  expect(audio.paused).toBe(false);
+});
+
+it("stops the audio on leaving, even while it is still starting", async () => {
+  await showList(session({ bpmTimeSeries: readings([120]), audioBlob: new Blob(["x"]) }));
+  await press(/^120 BPM/);
+  const audio = FakeAudio.latest!;
+  await press("Play");
+  await press("Sessions");
+  await act(async () => {
+    audio.allowPlay();
+    audio.dispatchEvent(new Event("loadedmetadata"));
+  });
+  expect(audio.paused).toBe(true);
+});
+
+it("says when the audio won't play, and keeps the strip", async () => {
+  await showList(session({ bpmTimeSeries: readings(Array(30).fill(120)), audioBlob: new Blob(["x"]) }));
+  await press(/^120 BPM/);
+  await act(async () => FakeAudio.latest!.dispatchEvent(new Event("error")));
+  expect(screen.getByText("Audio won't play")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Play" })).toBeNull();
+  await pressKey("ArrowUp");
+  expect(moment()).toBe("0:05, 120 BPM");
+});
+
+it("says when a session can't be opened", async () => {
+  await showList(session({ bpmTimeSeries: readings([120]) }));
+  saved = [];
+  await press(/^120 BPM/);
+  expect(screen.getByText("This session can't be opened.")).toBeTruthy();
+});

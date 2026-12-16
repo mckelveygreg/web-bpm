@@ -1,9 +1,8 @@
 import { memo } from "react";
-import { paperAt } from "../paper-strip";
+import { paperAt, RULER_HEIGHT, SECONDS_SHOWN } from "../paper-strip";
 import type { BpmDataPoint } from "../types";
 import styles from "./PaperStrip.module.css";
 
-const SECONDS_SHOWN = 150;
 const BPM_SHOWN = 22;
 /** Keeps a tempo off the scale in sight at the edge. */
 const EDGE = 0.3;
@@ -66,7 +65,7 @@ export default memo(function PaperStrip({ series, at, targetBpm, secondsAhead = 
       role="img"
       aria-label={`Paper strip of the tempo${paper.targetBpm === null ? "" : `, target ${paper.targetBpm}`}`}
     >
-      <svg className={styles.ruler}>
+      <svg className={styles.ruler} height={RULER_HEIGHT}>
         <g className={styles.slide} style={slide}>
           {tempos.map((bpm) => (
             <line
@@ -74,7 +73,7 @@ export default memo(function PaperStrip({ series, at, targetBpm, secondsAhead = 
               x1={across(bpm)}
               x2={across(bpm)}
               y1={bpm % 5 ? 37 : 30}
-              y2={46}
+              y2={RULER_HEIGHT}
               data-strong={bpm % 5 === 0 || undefined}
             />
           ))}

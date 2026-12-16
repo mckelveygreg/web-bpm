@@ -18,8 +18,6 @@ export default function App() {
 
   const dismissNotice = useCallback(() => setNotice(null), []);
 
-  const closeSavedSession = useCallback(() => setViewSessionId(null), []);
-
   const goTo = useCallback((next: Screen) => {
     setScreen(next);
     setViewSessionId(null);
@@ -37,7 +35,7 @@ export default function App() {
               <SessionsPage onViewSession={setViewSessionId} />
             )}
             {screen === "sessions" && viewSessionId && (
-              <SessionDetailPage sessionId={viewSessionId} onBack={closeSavedSession} />
+              <SessionDetailPage sessionId={viewSessionId} />
             )}
             {screen === "tuner" && <TunerPage />}
           </main>

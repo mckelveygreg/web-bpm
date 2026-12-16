@@ -1,280 +1,173 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useState } from "react";
+import ConfirmDialog from "../components/ConfirmDialog";
+import PosterWord from "../components/PosterWord";
+import { formatClock } from "../format-clock";
 import {
-  Box,
-  Card,
-  CardContent,
-  CardActionArea,
-  Chip,
-  IconButton,
-  Stack,
-  Typography,
-  Dialog,
-  DialogTitle,
-  DialogContent,
-  DialogContentText,
-  DialogActions,
-  Button,
-  Paper,
-} from "@mui/material";
-import DeleteOutlineIcon from "@mui/icons-material/DeleteOutlined";
-import DeleteSweepIcon from "@mui/icons-material/DeleteSweep";
-import MusicNoteIcon from "@mui/icons-material/MusicNote";
-import StarIcon from "@mui/icons-material/Star";
-import StarBorderIcon from "@mui/icons-material/StarBorder";
-import StorageIcon from "@mui/icons-material/Storage";
-import {
-  getAllSessions,
   deleteSession,
-  toggleSessionStarred,
   deleteUnstarredSessions,
+  getAllSessions,
   getSessionsStorageBreakdown,
+  toggleSessionStarred,
 } from "../services/db";
+import { givenName, sessionDate, sessionTempo } from "../session-summary";
+import { TRACE_HEIGHT, TRACE_WIDTH, tempoTrace } from "../tempo-trace";
 import type { Session } from "../types";
+import styles from "./SessionsPage.module.css";
+
+function formatBytes(bytes: number): string {
+  const units = ["B", "KB", "MB", "GB"];
+  const i = bytes && Math.floor(Math.log(bytes) / Math.log(1024));
+  return `${(bytes / 1024 ** i).toFixed(i === 0 ? 0 : 1)} ${units[i]}`;
+}
+
+interface RowProps {
+  session: Session;
+  onView: (id: string) => void;
+  onToggleStar: (id: string) => void;
+  onDelete: (id: string) => void;
+}
+
+const Row = memo(function Row({ session, onView, onToggleStar, onDelete }: RowProps) {
+  const { id, starred = false } = session;
+  const tempo = useMemo(() => sessionTempo(session), [session]);
+  const trace = useMemo(() => tempoTrace(session.bpmTimeSeries), [session]);
+  const name = givenName(session);
+
+  return (
+    <li className={styles.row}>
+      <button type="button" className={`poster-button ${styles.open}`} onClick={() => onView(id)}>
+        <span className={styles.tempo}>
+          {tempo === null ? <span className={styles.none}>No steady tempo</span> : <>{tempo} <span className="visually-hidden">BPM</span></>}
+        </span>
+        <svg
+          className={styles.trace}
+          viewBox={`0 0 ${TRACE_WIDTH} ${TRACE_HEIGHT}`}
+          preserveAspectRatio="none"
+          aria-hidden
+        >
+          <path d={trace} />
+        </svg>
+        <span className={styles.facts}>
+          {name && <span className={styles.name}>{name}</span>}
+          <span>{sessionDate(session)}</span>
+        </span>
+      </button>
+      <div className={styles.actions}>
+        <span>{formatClock(session.duration)}</span>
+        {session.audioBlob && <span>Audio</span>}
+        <button
+          type="button"
+          className={`poster-button ${styles.end}`}
+          aria-pressed={starred}
+          onClick={() => onToggleStar(id)}
+        >
+          {starred ? "Starred" : "Star"}
+        </button>
+        <button type="button" className="poster-button" onClick={() => onDelete(id)}>
+          Delete
+        </button>
+      </div>
+    </li>
+  );
+});
 
 interface SessionsPageProps {
   onViewSession: (id: string) => void;
 }
 
-function formatDuration(ms: number): string {
-  const totalSeconds = Math.floor(ms / 1000);
-  const minutes = Math.floor(totalSeconds / 60);
-  const seconds = totalSeconds % 60;
-  return `${minutes}m ${seconds}s`;
-}
-
-function formatBytes(bytes: number): string {
-  if (bytes === 0) return "0 B";
-  const units = ["B", "KB", "MB", "GB"];
-  const i = Math.floor(Math.log(bytes) / Math.log(1024));
-  const value = bytes / Math.pow(1024, i);
-  return `${value.toFixed(i === 0 ? 0 : 1)} ${units[i]}`;
-}
-
-function averageBpm(session: Session): number | null {
-  const valid = session.bpmTimeSeries.filter((d): d is typeof d & { bpm: number } => d.bpm !== null);
-  if (valid.length === 0) return null;
-  const sum = valid.reduce((acc, d) => acc + d.bpm, 0);
-  return Math.round(sum / valid.length);
-}
-
-function estimateSessionSize(session: Session): number {
-  const metaSize = new Blob([JSON.stringify({ ...session, audioBlob: undefined })]).size;
-  return metaSize + (session.audioBlob?.size ?? 0);
-}
-
-interface StorageInfo {
-  totalBytes: number;
-  sessionCount: number;
-  audioBytes: number;
-  audioCount: number;
-}
-
 export default function SessionsPage({ onViewSession }: SessionsPageProps) {
-  const [sessions, setSessions] = useState<Session[]>([]);
-  const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
-  const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
-  const [storageInfo, setStorageInfo] = useState<StorageInfo | null>(null);
+  /** Null until they are read. Their audio stays on disk until it is played. */
+  const [sessions, setSessions] = useState<Session[] | null>(null);
+  const [totalBytes, setTotalBytes] = useState(0);
+  const [hasFailed, setHasFailed] = useState(false);
+  /** What to delete once it is confirmed: one session, or every unstarred one. */
+  const [deleting, setDeleting] = useState<string | "unstarred" | null>(null);
 
-  const loadSessions = useCallback(async () => {
-    const [all, storage] = await Promise.all([
-      getAllSessions(),
-      getSessionsStorageBreakdown(),
-    ]);
-    setSessions(all);
-    setStorageInfo(storage);
+  const load = useCallback(async () => {
+    try {
+      const [all, storage] = await Promise.all([getAllSessions(), getSessionsStorageBreakdown()]);
+      setSessions(all);
+      setTotalBytes(storage.totalBytes);
+    } catch {
+      setHasFailed(true);
+    }
   }, []);
 
   useEffect(() => {
     // oxlint-disable-next-line react/set-state-in-effect -- it sets state only after the database answers
-    void loadSessions();
-  }, [loadSessions]);
+    void load();
+  }, [load]);
 
-  const handleDelete = useCallback(async () => {
-    if (!deleteTarget) return;
-    await deleteSession(deleteTarget);
-    setDeleteTarget(null);
-    await loadSessions();
-  }, [deleteTarget, loadSessions]);
-
-  const handleToggleStar = useCallback(
+  const toggleStar = useCallback(
     async (id: string) => {
       await toggleSessionStarred(id);
-      await loadSessions();
+      await load();
     },
-    [loadSessions],
+    [load],
   );
 
-  const unstarredCount = useMemo(
-    () => sessions.filter((s) => !s.starred).length,
-    [sessions],
-  );
+  const confirmDelete = async () => {
+    if (deleting === "unstarred") await deleteUnstarredSessions();
+    else if (deleting) await deleteSession(deleting);
+    setDeleting(null);
+    await load();
+  };
 
-  const handleBulkDelete = useCallback(async () => {
-    await deleteUnstarredSessions();
-    setBulkDeleteOpen(false);
-    await loadSessions();
-  }, [loadSessions]);
+  if (hasFailed) {
+    return <p role="status" className={styles.failed}>Saved sessions can't be opened.</p>;
+  }
+  if (!sessions) return null;
 
-  const sessionCards = useMemo(
-    () =>
-      sessions.map((s) => {
-        const avg = averageBpm(s);
-        return (
-          <Card key={s.id} variant="outlined">
-            <CardActionArea onClick={() => onViewSession(s.id)}>
-              <CardContent>
-                <Stack
-                  direction="row"
-                  sx={{ justifyContent: "space-between", alignItems: "flex-start" }}
-                >
-                  <Box sx={{ flex: 1, minWidth: 0 }}>
-                    <Typography variant="subtitle1" noWrap>
-                      {s.name}
-                    </Typography>
-                    <Typography variant="body2" color="text.secondary">
-                      {new Date(s.createdAt).toLocaleDateString(undefined, {
-                        month: "short",
-                        day: "numeric",
-                        year: "numeric",
-                        hour: "numeric",
-                        minute: "2-digit",
-                      })}
-                    </Typography>
-                    <Stack direction="row" spacing={1} sx={{ mt: 1 }}>
-                      {avg && <Chip label={`${avg} BPM`} size="small" />}
-                      <Chip label={formatDuration(s.duration)} size="small" variant="outlined" />
-                      {s.genre && (
-                        <Chip
-                          icon={<MusicNoteIcon />}
-                          label={s.genre}
-                          size="small"
-                          variant="outlined"
-                        />
-                      )}
-                      {s.audioBlob && (
-                        <Chip label="Audio" size="small" color="secondary" variant="outlined" />
-                      )}
-                      <Chip
-                        label={formatBytes(estimateSessionSize(s))}
-                        size="small"
-                        variant="outlined"
-                      />
-                    </Stack>
-                  </Box>
-                  <Stack direction="row" sx={{ ml: 1 }}>
-                    <IconButton
-                      size="small"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        void handleToggleStar(s.id);
-                      }}
-                      color={s.starred ? "warning" : "default"}
-                    >
-                      {s.starred ? (
-                        <StarIcon fontSize="small" />
-                      ) : (
-                        <StarBorderIcon fontSize="small" />
-                      )}
-                    </IconButton>
-                    <IconButton
-                      size="small"
-                      color="error"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setDeleteTarget(s.id);
-                      }}
-                    >
-                      <DeleteOutlineIcon fontSize="small" />
-                    </IconButton>
-                  </Stack>
-                </Stack>
-              </CardContent>
-            </CardActionArea>
-          </Card>
-        );
-      }),
-    [sessions, onViewSession, handleToggleStar],
-  );
+  const unstarred = sessions.filter(({ starred }) => !starred).length;
 
   return (
-    <Box sx={{ px: 2, py: 2, overflow: "auto", height: "100%" }}>
+    <div className={styles.page}>
       {sessions.length === 0 ? (
-        <Box
-          sx={{
-            display: "flex",
-            flexDirection: "column",
-            alignItems: "center",
-            justifyContent: "center",
-            height: "60%",
-            gap: 1,
-          }}
-        >
-          <MusicNoteIcon sx={{ fontSize: 48, color: "text.disabled" }} />
-          <Typography color="text.secondary">No sessions yet</Typography>
-          <Typography variant="body2" color="text.disabled">
-            Start a session from the Live tab
-          </Typography>
-        </Box>
+        <div className={styles.empty}>
+          <PosterWord>No sessions</PosterWord>
+          <p>Go to Live and press Start. When you press Stop, the session is saved here.</p>
+        </div>
       ) : (
-        <Stack spacing={1.5}>
-          {storageInfo && (
-            <Paper variant="outlined" sx={{ p: 1.5 }}>
-              <Stack direction="row" sx={{ alignItems: "center", justifyContent: "space-between" }}>
-                <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
-                  <StorageIcon fontSize="small" color="action" />
-                  <Box>
-                    <Typography variant="body2">
-                      {formatBytes(storageInfo.totalBytes)} used
-                      {storageInfo.audioCount > 0 &&
-                        ` (${formatBytes(storageInfo.audioBytes)} audio)`}
-                    </Typography>
-                    <Typography variant="caption" color="text.secondary">
-                      {storageInfo.sessionCount} session{storageInfo.sessionCount !== 1 && "s"}
-                    </Typography>
-                  </Box>
-                </Stack>
-                {unstarredCount > 0 && (
-                  <Button
-                    size="small"
-                    color="error"
-                    startIcon={<DeleteSweepIcon />}
-                    onClick={() => setBulkDeleteOpen(true)}
-                  >
-                    Delete unstarred
-                  </Button>
-                )}
-              </Stack>
-            </Paper>
-          )}
-          {sessionCards}
-        </Stack>
+        <ul className={styles.list}>
+          {sessions.map((session) => (
+            <Row
+              key={session.id}
+              session={session}
+              onView={onViewSession}
+              onToggleStar={toggleStar}
+              onDelete={setDeleting}
+            />
+          ))}
+        </ul>
       )}
 
-      <Dialog open={!!deleteTarget} onClose={() => setDeleteTarget(null)}>
-        <DialogTitle>Delete this session?</DialogTitle>
-        <DialogActions>
-          <Button onClick={() => setDeleteTarget(null)}>Cancel</Button>
-          <Button color="error" onClick={handleDelete}>
-            Delete
-          </Button>
-        </DialogActions>
-      </Dialog>
+      {sessions.length > 0 && (
+        <div className={styles.foot}>
+          <span>{formatBytes(totalBytes)} used</span>
+          {unstarred > 0 && (
+            <button
+              type="button"
+              className={`poster-button ${styles.end}`}
+              onClick={() => setDeleting("unstarred")}
+            >
+              Delete unstarred
+            </button>
+          )}
+        </div>
+      )}
 
-      <Dialog open={bulkDeleteOpen} onClose={() => setBulkDeleteOpen(false)}>
-        <DialogTitle>Delete unstarred sessions?</DialogTitle>
-        <DialogContent>
-          <DialogContentText>
-            This will permanently delete {unstarredCount} unstarred
-            session{unstarredCount !== 1 && "s"}. Starred sessions will be kept.
-          </DialogContentText>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setBulkDeleteOpen(false)}>Cancel</Button>
-          <Button color="error" onClick={handleBulkDelete}>
-            Delete {unstarredCount}
-          </Button>
-        </DialogActions>
-      </Dialog>
-    </Box>
+      {deleting && (
+        <ConfirmDialog
+          question={
+            deleting === "unstarred"
+              ? `Delete ${unstarred} unstarred session${unstarred === 1 ? "" : "s"} for good?`
+              : "Delete this session for good?"
+          }
+          action="Delete"
+          onConfirm={confirmDelete}
+          onCancel={() => setDeleting(null)}
+        />
+      )}
+    </div>
   );
 }

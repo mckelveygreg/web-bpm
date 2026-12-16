@@ -1,6 +1,12 @@
 /// <reference lib="dom" />
-import { expect, test, type Locator } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { holdNote, microphoneStates, playBand } from "./generated-band";
+
+/** Until then there are only guesses, which don't count towards a session's tempo. */
+async function steadyTempoIsKept(page: Page) {
+  const history = page.getByRole("img", { name: /^Tempo over/ });
+  await expect(history.locator("path")).toHaveAttribute("d", /^M/, { timeout: 30_000 });
+}
 
 test("a session survives visits to the other screens, and saves", async ({ page }) => {
   await playBand(page, 117);
@@ -15,6 +21,7 @@ test("a session survives visits to the other screens, and saves", async ({ page 
   await page.getByRole("button", { name: "Live · running" }).click();
   await expect(page.getByText("Recording", { exact: true })).toBeVisible();
   expect(await microphoneStates(page)).toEqual(["live"]);
+  await steadyTempoIsKept(page);
 
   // The whole screen becomes Start, so an accidental double tap must not land on it.
   const stop = (await page.getByRole("button", { name: "Stop", exact: true }).boundingBox())!;
@@ -35,13 +42,15 @@ test("a session without a target saves and opens again", async ({ page }) => {
 
   await expect(page.getByText(/^9[12]$/)).toBeVisible({ timeout: 20_000 });
   await expect(page.getByText("Steady")).toBeAttached({ timeout: 20_000 });
+  await steadyTempoIsKept(page);
   await page.getByRole("button", { name: "Stop", exact: true }).click();
   await expect(page.getByText(/^Session saved, 0:\d\d$/)).toBeVisible();
 
   await page.reload();
   await page.getByRole("button", { name: "Sessions" }).click();
   await page.getByText("92 BPM").click();
-  await expect(page.getByText("Avg 92 BPM")).toBeVisible();
+  await expect(page.getByText("92 BPM")).toBeVisible();
+  await expect(page.getByRole("slider", { name: "Moment" })).toBeVisible();
   await expect(page.getByText(/Target/)).toBeHidden();
 });
 

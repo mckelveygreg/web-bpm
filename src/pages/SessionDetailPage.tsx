@@ -1,174 +1,58 @@
 import { useEffect, useMemo, useState } from "react";
-import {
-  Box,
-  Button,
-  Chip,
-  IconButton,
-  Stack,
-  Typography,
-} from "@mui/material";
-import ArrowBackIcon from "@mui/icons-material/ArrowBack";
-import PlayArrowIcon from "@mui/icons-material/PlayArrow";
-import PauseIcon from "@mui/icons-material/Pause";
-import { LineChart } from "@mui/x-charts/LineChart";
-import { ChartsReferenceLine } from "@mui/x-charts/ChartsReferenceLine";
-import { useTheme, useMediaQuery } from "@mui/material";
-import ChartPlayhead from "../components/ChartPlayhead";
-import { useAudioPlayback } from "../hooks/useAudioPlayback";
+import PosterWord from "../components/PosterWord";
+import StripPlayer from "../components/StripPlayer";
 import { getSession } from "../services/db";
-import { graphRange } from "../session-graph";
+import { givenName, sessionDate, sessionTempo } from "../session-summary";
 import type { Session } from "../types";
+import styles from "./SessionDetailPage.module.css";
 
-interface SessionDetailPageProps {
-  sessionId: string;
-  onBack: () => void;
-}
-
-function formatDuration(ms: number): string {
-  const totalSeconds = Math.floor(ms / 1000);
-  const minutes = Math.floor(totalSeconds / 60);
-  const seconds = totalSeconds % 60;
-  return `${minutes}m ${seconds}s`;
-}
-
-export default function SessionDetailPage({
-  sessionId,
-  onBack,
-}: SessionDetailPageProps) {
+export default function SessionDetailPage({ sessionId }: { sessionId: string }) {
   const [session, setSession] = useState<Session | null>(null);
-  const { isPlaying, position, togglePlay, seek } = useAudioPlayback(session?.audioBlob);
-  const theme = useTheme();
-  const isSmall = useMediaQuery(theme.breakpoints.down("sm"));
+  const [isMissing, setIsMissing] = useState(false);
 
   useEffect(() => {
-    void getSession(sessionId).then((s) => setSession(s ?? null));
+    getSession(sessionId).then(
+      (found) => (found ? setSession(found) : setIsMissing(true)),
+      () => setIsMissing(true),
+    );
   }, [sessionId]);
 
-  const { xData, yData, avgBpm, minBpm, maxBpm } = useMemo(() => {
-    if (!session || session.bpmTimeSeries.length === 0) {
-      return { xData: [0], yData: [0], avgBpm: 0, minBpm: 0, maxBpm: 0 };
-    }
-    const x = session.bpmTimeSeries.map((d) => d.timestamp / 1000);
-    const y: (number | null)[] = session.bpmTimeSeries.map((d) => d.bpm ?? null);
-    const valid = y.filter((v): v is number => v !== null);
-    if (valid.length === 0) {
-      return { xData: x, yData: y, avgBpm: 0, minBpm: 0, maxBpm: 0 };
-    }
-    const avg = Math.round(valid.reduce((a, b) => a + b, 0) / valid.length);
-    return {
-      xData: x,
-      yData: y,
-      avgBpm: avg,
-      minBpm: Math.min(...valid),
-      maxBpm: Math.max(...valid),
-    };
-  }, [session]);
+  const tempo = useMemo(() => session && sessionTempo(session), [session]);
 
   if (!session) {
-    return (
-      <Box sx={{ p: 2 }}>
-        <Typography color="text.secondary">Loading…</Typography>
-      </Box>
-    );
+    return <p role="status" className={styles.missing}>{isMissing && "This session can't be opened."}</p>;
   }
 
-  const { endSeconds, yMin, yMax } = graphRange(session);
+  const name = givenName(session);
+  const place = [session.venue, session.genre].filter(Boolean);
 
   return (
-    <Box sx={{ px: 2, py: 1, overflow: "auto", height: "100%" }}>
-      <Stack direction="row" spacing={1} sx={{ alignItems: "center", mb: 2 }}>
-        <IconButton onClick={onBack} size="small">
-          <ArrowBackIcon />
-        </IconButton>
-        <Typography variant="h6" noWrap sx={{ flex: 1 }}>
-          {session.name}
-        </Typography>
-      </Stack>
-
-      <Stack direction="row" spacing={1} sx={{ flexWrap: "wrap", mb: 2 }}>
-        <Chip label={`Avg ${avgBpm} BPM`} color="primary" />
-        {session.targetBpm && (
-          <Chip label={`Target ${session.targetBpm}`} color="secondary" />
+    <div className={styles.session}>
+      <div className={styles.head}>
+        {tempo !== null && (
+          <div className={styles.number} aria-hidden>
+            <PosterWord>{String(tempo)}</PosterWord>
+          </div>
         )}
-        <Chip label={`${minBpm}–${maxBpm}`} variant="outlined" />
-        <Chip label={formatDuration(session.duration)} variant="outlined" />
-        {session.genre && <Chip label={session.genre} variant="outlined" />}
-        {session.venue && <Chip label={session.venue} variant="outlined" />}
-      </Stack>
-
-      {session.bpmTimeSeries.length > 0 && (
-        <Box sx={{ width: "100%", height: isSmall ? 200 : 280, mb: 2 }}>
-          <LineChart
-            xAxis={[
-              {
-                data: xData,
-                label: "Time (s)",
-                scaleType: "linear",
-                min: 0,
-                max: endSeconds,
-                valueFormatter: (v: number) => `${Math.round(v * 10) / 10}s`,
-              },
-            ]}
-            yAxis={[
-              {
-                min: yMin,
-                max: yMax,
-                label: "BPM",
-              },
-            ]}
-            series={[
-              {
-                data: yData,
-                showMark: false,
-                color: theme.palette.primary.main,
-                curve: "monotoneX",
-              },
-            ]}
-            margin={{ top: 20, right: 20, bottom: 0, left: 0 }}
-          >
-            {session.targetBpm && (
-              <ChartsReferenceLine
-                y={session.targetBpm}
-                label={`Target: ${session.targetBpm}`}
-                lineStyle={{
-                  stroke: theme.palette.secondary.main,
-                  strokeDasharray: "6 4",
-                  strokeWidth: 2,
-                }}
-                labelStyle={{ fill: theme.palette.secondary.main, fontSize: 12 }}
-              />
-            )}
-            {session.audioBlob && (
-              <ChartPlayhead position={position} onSeek={seek} />
-            )}
-          </LineChart>
-        </Box>
+        <div className={styles.facts}>
+          <h1 className={name ? styles.name : undefined}>{name ?? sessionDate(session)}</h1>
+          {name && <p>{sessionDate(session)}</p>}
+          <p>{tempo === null ? "No steady tempo" : <>Median <span>{tempo} BPM</span></>}</p>
+        </div>
+      </div>
+      {(place.length > 0 || session.notes) && (
+        <div className={styles.details}>
+          {place.length > 0 && (
+            <p>
+              {place.map((words, i) => (
+                <span key={i}>{i > 0 && " · "}<span>{words}</span></span>
+              ))}
+            </p>
+          )}
+          {session.notes && <p className={styles.notes}>{session.notes}</p>}
+        </div>
       )}
-
-      {session.audioBlob && (
-        <Button
-          variant="outlined"
-          startIcon={isPlaying ? <PauseIcon /> : <PlayArrowIcon />}
-          onClick={togglePlay}
-          fullWidth
-          sx={{ mb: 2 }}
-        >
-          {isPlaying ? "Pause Audio" : "Play Audio"}
-        </Button>
-      )}
-
-      {session.notes && (
-        <Box sx={{ mb: 2 }}>
-          <Typography variant="subtitle2" color="text.secondary" gutterBottom>
-            Notes
-          </Typography>
-          <Typography variant="body2">{session.notes}</Typography>
-        </Box>
-      )}
-
-      <Typography variant="caption" color="text.disabled">
-        {new Date(session.createdAt).toLocaleString()}
-      </Typography>
-    </Box>
+      <StripPlayer session={session} />
+    </div>
   );
 }
