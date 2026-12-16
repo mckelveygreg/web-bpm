@@ -11,16 +11,16 @@ export interface Microphone {
   close: () => void;
 }
 
-interface OpenMicrophone {
+interface SharedMicrophone {
   request: Promise<MediaStream>;
   stream: MediaStream | null;
   users: number;
 }
 
-let current: OpenMicrophone | null = null;
+let current: SharedMicrophone | null = null;
 
-function request(): OpenMicrophone {
-  const opened: OpenMicrophone = {
+function askForMicrophone(): SharedMicrophone {
+  const opened: SharedMicrophone = {
     request: navigator.mediaDevices.getUserMedia({ audio: FOR_MUSIC }),
     stream: null,
     users: 0,
@@ -38,7 +38,7 @@ function request(): OpenMicrophone {
  */
 export function openMicrophone(): Microphone {
   // The browser can end a stream by itself, such as when a headset is unplugged.
-  if (!current || current.stream?.active === false) current = request();
+  if (!current || current.stream?.active === false) current = askForMicrophone();
   const opened = current;
   opened.users++;
   let closed = false;
