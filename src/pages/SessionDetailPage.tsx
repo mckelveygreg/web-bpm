@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   Box,
   Button,
@@ -11,8 +11,12 @@ import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import PlayArrowIcon from "@mui/icons-material/PlayArrow";
 import PauseIcon from "@mui/icons-material/Pause";
 import { LineChart } from "@mui/x-charts/LineChart";
+import { ChartsReferenceLine } from "@mui/x-charts/ChartsReferenceLine";
 import { useTheme, useMediaQuery } from "@mui/material";
+import ChartPlayhead from "../components/ChartPlayhead";
+import { useAudioPlayback } from "../hooks/useAudioPlayback";
 import { getSession } from "../services/db";
+import { graphRange } from "../session-graph";
 import type { Session } from "../types";
 
 interface SessionDetailPageProps {
@@ -32,24 +36,19 @@ export default function SessionDetailPage({
   onBack,
 }: SessionDetailPageProps) {
   const [session, setSession] = useState<Session | null>(null);
-  const [isPlaying, setIsPlaying] = useState(false);
-  const audioRef = useRef<HTMLAudioElement | null>(null);
-  const audioUrlRef = useRef<string | null>(null);
+  const { isPlaying, position, togglePlay, seek } = useAudioPlayback(session?.audioBlob);
   const theme = useTheme();
   const isSmall = useMediaQuery(theme.breakpoints.down("sm"));
 
   useEffect(() => {
     void getSession(sessionId).then((s) => setSession(s ?? null));
-    return () => {
-      if (audioUrlRef.current) URL.revokeObjectURL(audioUrlRef.current);
-    };
   }, [sessionId]);
 
   const { xData, yData, avgBpm, minBpm, maxBpm } = useMemo(() => {
     if (!session || session.bpmTimeSeries.length === 0) {
       return { xData: [0], yData: [0], avgBpm: 0, minBpm: 0, maxBpm: 0 };
     }
-    const x = session.bpmTimeSeries.map((d) => Math.round(d.timestamp / 1000));
+    const x = session.bpmTimeSeries.map((d) => d.timestamp / 1000);
     const y: (number | null)[] = session.bpmTimeSeries.map((d) => d.bpm ?? null);
     const valid = y.filter((v): v is number => v !== null);
     if (valid.length === 0) {
@@ -65,26 +64,6 @@ export default function SessionDetailPage({
     };
   }, [session]);
 
-  const handlePlayPause = useCallback(() => {
-    if (!session?.audioBlob) return;
-
-    if (!audioRef.current) {
-      const url = URL.createObjectURL(session.audioBlob);
-      audioUrlRef.current = url;
-      const audio = new Audio(url);
-      audio.onended = () => setIsPlaying(false);
-      audioRef.current = audio;
-    }
-
-    if (isPlaying) {
-      audioRef.current.pause();
-      setIsPlaying(false);
-    } else {
-      void audioRef.current.play();
-      setIsPlaying(true);
-    }
-  }, [session, isPlaying]);
-
   if (!session) {
     return (
       <Box sx={{ p: 2 }}>
@@ -92,6 +71,8 @@ export default function SessionDetailPage({
       </Box>
     );
   }
+
+  const { endSeconds, minBpm: graphMin, maxBpm: graphMax } = graphRange(session);
 
   return (
     <Box sx={{ px: 2, py: 1, overflow: "auto", height: "100%" }}>
@@ -123,13 +104,15 @@ export default function SessionDetailPage({
                 data: xData,
                 label: "Time (s)",
                 scaleType: "linear",
-                valueFormatter: (v: number) => `${v}s`,
+                min: 0,
+                max: endSeconds,
+                valueFormatter: (v: number) => `${Math.round(v * 10) / 10}s`,
               },
             ]}
             yAxis={[
               {
-                min: minBpm - 5,
-                max: maxBpm + 5,
+                min: graphMin,
+                max: graphMax,
                 label: "BPM",
               },
             ]}
@@ -141,8 +124,24 @@ export default function SessionDetailPage({
                 curve: "monotoneX",
               },
             ]}
-            margin={{ top: 20, right: 20, bottom: 40, left: 50 }}
-          />
+            margin={{ top: 20, right: 20, bottom: 0, left: 0 }}
+          >
+            {session.targetBpm && (
+              <ChartsReferenceLine
+                y={session.targetBpm}
+                label={`Target: ${session.targetBpm}`}
+                lineStyle={{
+                  stroke: theme.palette.secondary.main,
+                  strokeDasharray: "6 4",
+                  strokeWidth: 2,
+                }}
+                labelStyle={{ fill: theme.palette.secondary.main, fontSize: 12 }}
+              />
+            )}
+            {session.audioBlob && (
+              <ChartPlayhead position={position} endSeconds={endSeconds} onSeek={seek} />
+            )}
+          </LineChart>
         </Box>
       )}
 
@@ -150,7 +149,7 @@ export default function SessionDetailPage({
         <Button
           variant="outlined"
           startIcon={isPlaying ? <PauseIcon /> : <PlayArrowIcon />}
-          onClick={handlePlayPause}
+          onClick={togglePlay}
           fullWidth
           sx={{ mb: 2 }}
         >
