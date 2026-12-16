@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { v4 as uuidv4 } from "uuid";
 import { useTempoAnalyzer } from "./useTempoAnalyzer";
 import { useAudioRecorder } from "./useAudioRecorder";
 import { saveSession } from "../services/db";
@@ -34,8 +33,8 @@ export interface UseSessionReturn {
 export function useSession(): UseSessionReturn {
   const bpm = useTempoAnalyzer();
   const recorder = useAudioRecorder();
-  const { start: startAnalyzer } = bpm;
-  const { startRecording } = recorder;
+  const { start: startAnalyzer, stop: stopAnalyzer, getTimeSeries } = bpm;
+  const { startRecording, stopRecording } = recorder;
 
   const [isStarting, setIsStarting] = useState(false);
   const [isStopping, setIsStopping] = useState(false);
@@ -53,17 +52,11 @@ export function useSession(): UseSessionReturn {
   const recordAudioRef = useRef(false);
   const wakeLockRef = useRef<WakeLockSentinel | null>(null);
   const metadataRef = useRef(metadata);
-  metadataRef.current = metadata;
+  useEffect(() => {
+    metadataRef.current = metadata;
+  }, [metadata]);
 
   const targetBpmRef = useRef<number | null>(null);
-
-  // Keep stable refs so stop() always sees latest function versions
-  const bpmStopRef = useRef(bpm.stop);
-  bpmStopRef.current = bpm.stop;
-  const bpmGetTimeSeriesRef = useRef(bpm.getTimeSeries);
-  bpmGetTimeSeriesRef.current = bpm.getTimeSeries;
-  const recorderStopRef = useRef(recorder.stopRecording);
-  recorderStopRef.current = recorder.stopRecording;
 
   useEffect(() => {
     return () => {
@@ -77,7 +70,7 @@ export function useSession(): UseSessionReturn {
 
   const start = useCallback(
     async (recordAudio: boolean, targetBpm: number) => {
-      sessionIdRef.current = uuidv4();
+      sessionIdRef.current = crypto.randomUUID();
       recordAudioRef.current = recordAudio;
       targetBpmRef.current = targetBpm;
       startTimeRef.current = Date.now();
@@ -127,7 +120,7 @@ export function useSession(): UseSessionReturn {
       notes: md.notes,
       createdAt: new Date(startTimeRef.current),
       duration: Date.now() - startTimeRef.current,
-      bpmTimeSeries: bpmGetTimeSeriesRef.current(),
+      bpmTimeSeries: getTimeSeries(),
       targetBpm: targetBpmRef.current,
     };
 
@@ -140,14 +133,14 @@ export function useSession(): UseSessionReturn {
     if (recordAudioRef.current) {
       // A second stop would close the audio, and let a new session begin, too early.
       setIsStopping(true);
-      const blob = await recorderStopRef.current().finally(() => setIsStopping(false));
+      const blob = await stopRecording().finally(() => setIsStopping(false));
       session.audioBlob = blob ?? undefined;
     }
 
-    await bpmStopRef.current();
+    await stopAnalyzer();
     await saveSession(session);
     return session;
-  }, []);
+  }, [stopAnalyzer, getTimeSeries, stopRecording]);
 
   return {
     currentBpm: bpm.currentBpm,

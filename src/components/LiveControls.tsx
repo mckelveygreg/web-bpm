@@ -67,28 +67,11 @@ export default function LiveControls({
 }: LiveControlsProps) {
   const [recordAudio, setRecordAudio] = useState(true);
   const [showDetails, setShowDetails] = useState(false);
-  const [targetBpmInput, setTargetBpmInput] = useState(
-    targetBpm?.toString() ?? "",
-  );
+  /** What is in the target field while it is being typed, which may not be a usable tempo. */
+  const [typedBpm, setTypedBpm] = useState<string | null>(null);
   const tapTimesRef = useRef<number[]>([]);
 
-  useEffect(() => {
-    setTargetBpmInput(targetBpm?.toString() ?? "");
-  }, [targetBpm]);
-
-  const commitTargetBpm = () => {
-    if (!targetBpmInput) {
-      onTargetBpmChange(null);
-      return;
-    }
-    const num = parseInt(targetBpmInput, 10);
-    if (!isNaN(num) && num >= 30 && num <= 300) {
-      onTargetBpmChange(num);
-    } else {
-      // Revert invalid input
-      setTargetBpmInput(targetBpm?.toString() ?? "");
-    }
-  };
+  const finishTyping = () => setTypedBpm(null);
 
   const handleTapTempo = () => {
     const now = Date.now();
@@ -112,7 +95,7 @@ export default function LiveControls({
     const bpm = Math.round(60000 / averageInterval);
 
     if (bpm >= 30 && bpm <= 300) {
-      setTargetBpmInput(String(bpm));
+      finishTyping();
       onTargetBpmChange(bpm);
     }
   };
@@ -131,10 +114,10 @@ export default function LiveControls({
             slotProps={{
               htmlInput: { min: 30, max: 300 },
             }}
-            value={targetBpmInput}
+            value={typedBpm ?? targetBpm ?? ""}
             onChange={(e) => {
               const val = e.target.value;
-              setTargetBpmInput(val);
+              setTypedBpm(val);
               if (!val) {
                 onTargetBpmChange(null);
                 return;
@@ -144,9 +127,9 @@ export default function LiveControls({
                 onTargetBpmChange(num);
               }
             }}
-            onBlur={commitTargetBpm}
+            onBlur={finishTyping}
             onKeyDown={(e) => {
-              if (e.key === "Enter") commitTargetBpm();
+              if (e.key === "Enter") finishTyping();
             }}
             fullWidth
           />
@@ -298,12 +281,13 @@ export default function LiveControls({
 }
 
 function MetronomeFlash({ beat, active }: { beat: number; active: boolean }) {
-  const [lit, setLit] = useState(false);
+  const [fadedBeat, setFadedBeat] = useState(0);
+  // A stopped metronome counts from 1 again, and that beat hasn't faded yet.
+  if (beat === 0 && fadedBeat !== 0) setFadedBeat(0);
+  const lit = beat !== fadedBeat;
 
   useEffect(() => {
-    if (beat === 0) return;
-    setLit(true);
-    const id = setTimeout(() => setLit(false), 120);
+    const id = setTimeout(() => setFadedBeat(beat), 120);
     return () => clearTimeout(id);
   }, [beat]);
 
@@ -318,6 +302,7 @@ function MetronomeFlash({ beat, active }: { beat: number; active: boolean }) {
       }}
     >
       <Box
+        data-testid="metronome-light"
         sx={{
           width: 28,
           height: 28,
