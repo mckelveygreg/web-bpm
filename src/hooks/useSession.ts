@@ -20,12 +20,16 @@ export interface UseSessionReturn {
   isStopping: boolean;
   isActive: boolean;
   audioLevel: number;
+  /** Remembered on the device. Null when there is none. */
+  targetBpm: number | null;
+  /** Sets, changes or clears the target at any time, without interrupting a session. */
+  setTarget: (bpm: number | null) => void;
   setListensWhenHidden: (listens: boolean) => void;
   elapsed: number;
   isRecordingAudio: boolean;
   metadata: SessionMetadata;
   setMetadata: React.Dispatch<React.SetStateAction<SessionMetadata>>;
-  start: (recordAudio: boolean, targetBpm: number | null) => Promise<void>;
+  start: (recordAudio: boolean) => Promise<void>;
   stop: () => Promise<Session>;
 }
 
@@ -33,7 +37,7 @@ export interface UseSessionReturn {
 export function useSession(): UseSessionReturn {
   const bpm = useTempoAnalyzer();
   const recorder = useAudioRecorder();
-  const { start: startAnalyzer, stop: stopAnalyzer, getTimeSeries } = bpm;
+  const { start: startAnalyzer, stop: stopAnalyzer, getTimeSeries, targetBpm, setTarget } = bpm;
   const { startRecording, stopRecording } = recorder;
 
   const [isStarting, setIsStarting] = useState(false);
@@ -56,8 +60,6 @@ export function useSession(): UseSessionReturn {
     metadataRef.current = metadata;
   }, [metadata]);
 
-  const targetBpmRef = useRef<number | null>(null);
-
   useEffect(() => {
     return () => {
       if (timerRef.current) clearInterval(timerRef.current);
@@ -69,15 +71,14 @@ export function useSession(): UseSessionReturn {
   }, []);
 
   const start = useCallback(
-    async (recordAudio: boolean, targetBpm: number | null) => {
+    async (recordAudio: boolean) => {
       sessionIdRef.current = crypto.randomUUID();
       recordAudioRef.current = recordAudio;
-      targetBpmRef.current = targetBpm;
       startTimeRef.current = Date.now();
       setElapsed(0);
 
       setIsStarting(true);
-      const stream = await startAnalyzer(targetBpm).finally(() => setIsStarting(false));
+      const stream = await startAnalyzer().finally(() => setIsStarting(false));
 
       if (recordAudio) {
         startRecording(stream);
@@ -121,7 +122,7 @@ export function useSession(): UseSessionReturn {
       createdAt: new Date(startTimeRef.current),
       duration: Date.now() - startTimeRef.current,
       bpmTimeSeries: getTimeSeries(),
-      targetBpm: targetBpmRef.current,
+      targetBpm,
     };
 
     // Not awaited, so the screen can sleep even if the audio never closes.
@@ -140,7 +141,7 @@ export function useSession(): UseSessionReturn {
     await stopAnalyzer();
     await saveSession(session);
     return session;
-  }, [stopAnalyzer, getTimeSeries, stopRecording]);
+  }, [stopAnalyzer, getTimeSeries, stopRecording, targetBpm]);
 
   return {
     currentBpm: bpm.currentBpm,
@@ -150,6 +151,8 @@ export function useSession(): UseSessionReturn {
     isStopping,
     isActive: bpm.isActive,
     audioLevel: bpm.audioLevel,
+    targetBpm,
+    setTarget,
     setListensWhenHidden: bpm.setListensWhenHidden,
     elapsed,
     isRecordingAudio: recorder.isRecording,

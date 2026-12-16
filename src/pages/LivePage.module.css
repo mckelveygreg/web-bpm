@@ -48,7 +48,7 @@
 /* Over the Start button, so that waiting doesn't move it. */
 .waiting {
   position: absolute;
-  inset: auto 20px 20px;
+  inset: auto 20px 84px;
   font-size: 34px;
   pointer-events: none;
 }
@@ -63,6 +63,9 @@
   min-height: 0;
 }
 
+/* The target's button opens and closes the picker from one place, and the
+   picker keeps Stop's place for Clear, which doesn't close it. So a double tap
+   on either never reaches Stop. */
 .foot {
   display: flex;
   flex-wrap: wrap;
@@ -71,6 +74,6 @@
   padding: 6px 6px 10px;
 }
 
-.stop {
+.end {
   margin-left: auto;
 }

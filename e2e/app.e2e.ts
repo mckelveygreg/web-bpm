@@ -67,6 +67,43 @@ for (const size of [
   });
 }
 
+test("a target set by dragging mid-session shows the drift, and is remembered", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 600 });
+  await playBand(page, 117);
+  await page.goto("./");
+  await page.getByRole("button", { name: "Start" }).click();
+  await expect(page.getByText("Steady")).toBeAttached({ timeout: 30_000 });
+
+  await page.getByRole("button", { name: "Set a target" }).click();
+  for (const name of ["Done", "Slower", "Tap along", "Faster"]) {
+    await expect(page.getByRole("button", { name })).toBeInViewport({ ratio: 1 });
+  }
+  const dial = page.getByRole("slider", { name: "Target" });
+  await expect(dial).toBeInViewport({ ratio: 1 });
+  const box = (await dial.boundingBox())!;
+  const x = box.x + box.width / 2;
+  await page.mouse.move(x, 200);
+  await page.mouse.down();
+  // Past the edge of the number, where only a captured pointer is still heard.
+  await page.mouse.move(x, 110, { steps: 5 });
+  await page.mouse.move(x, 2, { steps: 5 });
+  await page.mouse.move(x, 200 - 9 * 5, { steps: 5 });
+  await page.mouse.up();
+  await expect(dial).toHaveText(/^12[12]$/);
+  await expect(page.getByRole("button", { name: "Clear" })).toBeInViewport({ ratio: 1 });
+
+  // A double tap on Done must not reach Stop.
+  await page.getByRole("button", { name: "Done" }).dblclick();
+  await page.getByRole("button", { name: "Done" }).click();
+  await expect(page.getByText(/^[456] behind$/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Stop", exact: true })).toBeInViewport({ ratio: 1 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
+  expect(await microphoneStates(page)).toEqual(["live"]);
+
+  await page.reload();
+  await expect(page.getByRole("button", { name: /^Target 12[12]$/ })).toBeVisible();
+});
+
 test("the app opens without a connection after the first visit", async ({ page, context }) => {
   await page.goto("./");
   await page.evaluate(() => navigator.serviceWorker.ready);

@@ -12,7 +12,7 @@ A mobile-first progressive web app for tracking beats per minute in realtime. Bu
 - **Realtime BPM detection** — See the band's tempo, and how far it drifts from a target if you set one. Works without drums
 - **Live time-series graph** — Rolling chart shows BPM over the last few minutes so you can spot drift
 - **Stability indicator** — Visual feedback (red → yellow → green) shows how locked-in the tempo is
-- **Target BPM reference** — The target tempo shows as a reference line on the graph
+- **Target** — Tap along, drag, or press plus and minus to set one, and change or clear it mid-session. Live says how far ahead or behind you are, and marks it on the tempo history
 - **Ambient audio recording** — Optionally capture reference audio for each session (low bitrate, not studio quality)
 - **Session history** — Browse past sessions with full BPM graphs and audio playback
 - **Offline first** — Works without an internet connection after first load (PWA with service worker)

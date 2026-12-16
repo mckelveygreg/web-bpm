@@ -10,7 +10,7 @@
   display: inline-block;
   vertical-align: top;
   white-space: nowrap;
-  font-size: min(100cqw / var(--width-in-ems, 2), 50svh / var(--cap-height));
+  font-size: min(100cqw / var(--width-in-ems, 2), var(--word-height, 50svh) / var(--cap-height));
   line-height: var(--cap-height);
   font-variant-numeric: tabular-nums;
 }

@@ -203,7 +203,7 @@ it("goes back to Listening when the band stops", async () => {
 
   expect(screen.getByText("Listening")).toBeTruthy();
   expect(screen.queryByText("117")).toBeNull();
-  expect(screen.getByRole("img", { name: "Tempo over the last 3 minutes" })).toBeTruthy();
+  expect(screen.getByRole("img", { name: /^Tempo over the last 3 minutes/ })).toBeTruthy();
 });
 
 it("keeps the install suggestion away while a session is running", async () => {
@@ -286,10 +286,9 @@ it("saves a stopped session as it was when another starts before its audio close
   await bandPlays(5);
   await press("Stop");
 
-  // Live reads the remembered target when it opens.
-  await press("Sessions");
-  localStorage.setItem("targetBpm", "90");
-  await press("Live");
+  await press("Target 120");
+  for (let i = 0; i < 30; i++) await press("Slower");
+  await press("Done");
   const secondStartedAt = new Date();
   await press("Start");
   await bandPlays(8);

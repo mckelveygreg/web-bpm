@@ -2,7 +2,9 @@ import { useCallback, useEffect, useState } from "react";
 import { beatStatus } from "../beat-status";
 import type { NoticeContent } from "../components/Notice";
 import PosterWord from "../components/PosterWord";
+import TargetPicker from "../components/TargetPicker";
 import TempoHistory from "../components/TempoHistory";
+import { driftFrom } from "../drift";
 import { formatClock } from "../format-clock";
 import { usePictureInPicture } from "../hooks/usePictureInPicture";
 import { microphoneProblem } from "../microphone-problem";
@@ -14,17 +16,13 @@ interface LivePageProps {
   onNotice: (notice: NoticeContent | null) => void;
 }
 
-function rememberedTarget(): number | null {
-  const stored = localStorage.getItem("targetBpm");
-  return stored ? parseInt(stored, 10) : null;
-}
-
 export default function LivePage({ onNotice }: LivePageProps) {
   const session = useCurrentSession();
   const { update: updatePip, isActive: pipActive, ...pip } = usePictureInPicture();
-  const [targetBpm] = useState(rememberedTarget);
+  const [isPickingTarget, setIsPickingTarget] = useState(false);
 
-  const { isActive, isStarting, currentBpm, isStable, audioLevel, setListensWhenHidden } = session;
+  const { isActive, isStarting, currentBpm, isStable, audioLevel, targetBpm, setListensWhenHidden } =
+    session;
   // These change with every piece of audio, so the window can tell when audio stops.
   useEffect(() => {
     updatePip({ isSessionActive: isActive, bpm: currentBpm, targetBpm, isStable, audioLevel });
@@ -39,11 +37,11 @@ export default function LivePage({ onNotice }: LivePageProps) {
   const handleStart = useCallback(async () => {
     onNotice(null);
     try {
-      await start(true, targetBpm);
+      await start(true);
     } catch (err) {
       onNotice({ message: microphoneProblem(err), kind: "problem" });
     }
-  }, [start, targetBpm, onNotice]);
+  }, [start, onNotice]);
 
   const handleStop = useCallback(async () => {
     // Shown at once, so that a second tap on Stop lands here and not on Start.
@@ -61,52 +59,77 @@ export default function LivePage({ onNotice }: LivePageProps) {
 
   const status = beatStatus(currentBpm, isStable).label;
   const isSteady = status === "Steady";
+  const drift = isSteady ? driftFrom(currentBpm, targetBpm) : null;
 
   return (
     <div className={styles.live}>
-      {isActive ? (
-        <p className={styles.tempo}>
-          <PosterWord isOutlined={!isSteady}>
-            {currentBpm === null ? "Play" : String(Math.round(currentBpm))}
-          </PosterWord>
-          {currentBpm !== null && <span className="visually-hidden">BPM</span>}
-        </p>
+      {isPickingTarget ? (
+        <TargetPicker />
       ) : (
-        <button type="button" className={styles.start} onClick={handleStart} disabled={isStarting}>
-          <PosterWord isOutlined={isStarting}>Start</PosterWord>
-        </button>
-      )}
-
-      <div className={isActive ? styles.line : styles.waiting}>
-        <p role="status">
-          {isActive && <span className={isSteady ? "visually-hidden" : undefined}>{status}</span>}
-          {isStarting && "Waiting for the microphone"}
-        </p>
-        {session.isRecordingAudio && <span className={styles.recording}>Recording</span>}
-      </div>
-
-      {isActive && (
         <>
-          <div className={styles.history}>
-            <TempoHistory series={session.timeSeries} />
-          </div>
-          <div className={styles.foot}>
-            {pip.isSupported && (
-              <button type="button" className="poster-button" onClick={pip.toggle}>
-                {pipActive ? "Close window" : "Float BPM"}
-              </button>
-            )}
-            <button
-              type="button"
-              className={`poster-button poster-button-solid ${styles.stop}`}
-              onClick={handleStop}
-              disabled={session.isStopping}
-            >
-              Stop
+          {isActive ? (
+            <p className={styles.tempo}>
+              <PosterWord isOutlined={!isSteady}>
+                {currentBpm === null ? "Play" : String(Math.round(currentBpm))}
+              </PosterWord>
+              {currentBpm !== null && <span className="visually-hidden">BPM</span>}
+            </p>
+          ) : (
+            <button type="button" className={styles.start} onClick={handleStart} disabled={isStarting}>
+              <PosterWord isOutlined={isStarting}>Start</PosterWord>
             </button>
+          )}
+
+          <div className={isActive ? styles.line : styles.waiting}>
+            <p role="status">
+              {isActive && <span className={isSteady ? "visually-hidden" : undefined}>{status}</span>}{" "}
+              {drift && <span>{drift.words}</span>}
+              {isStarting && "Waiting for the microphone"}
+            </p>
+            {session.isRecordingAudio && <span className={styles.recording}>Recording</span>}
           </div>
+
+          {isActive && (
+            <div className={styles.history}>
+              <TempoHistory series={session.timeSeries} targetBpm={targetBpm} />
+            </div>
+          )}
         </>
       )}
+
+      <div className={styles.foot}>
+        <button
+          type="button"
+          className={`poster-button ${isPickingTarget ? "poster-button-solid" : ""}`}
+          onClick={() => setIsPickingTarget(!isPickingTarget)}
+        >
+          {isPickingTarget ? "Done" : targetBpm === null ? "Set a target" : `Target ${targetBpm}`}
+        </button>
+        {isPickingTarget && targetBpm !== null && (
+          <button
+            type="button"
+            className={`poster-button ${styles.end}`}
+            onClick={() => session.setTarget(null)}
+          >
+            Clear
+          </button>
+        )}
+        {isActive && !isPickingTarget && pip.isSupported && (
+          <button type="button" className="poster-button" onClick={pip.toggle}>
+            {pipActive ? "Close window" : "Float BPM"}
+          </button>
+        )}
+        {isActive && !isPickingTarget && (
+          <button
+            type="button"
+            className={`poster-button poster-button-solid ${styles.end}`}
+            onClick={handleStop}
+            disabled={session.isStopping}
+          >
+            Stop
+          </button>
+        )}
+      </div>
     </div>
   );
 }

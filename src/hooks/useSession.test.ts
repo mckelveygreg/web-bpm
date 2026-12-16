@@ -20,6 +20,7 @@ afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   vi.clearAllMocks();
+  localStorage.clear();
 });
 
 const setDetails = (details: { name?: string; venue?: string }) =>
@@ -30,7 +31,7 @@ it("saves the details given before Start and while the microphone permission is 
   await setDetails({ name: "Friday practice" });
   let started = Promise.resolve();
   await act(async () => {
-    started = session.current.start(true, null);
+    started = session.current.start(true);
   });
   await setDetails({ venue: "The barn" });
   await prompt.allow();
@@ -49,14 +50,16 @@ it("keeps a stopped session's name when another starts before its audio closes",
     new Promise((resolve) => (finishClosing = resolve)),
   );
   await setDetails({ name: "First set" });
-  await act(() => session.current.start(true, 120));
+  act(() => session.current.setTarget(120));
+  await act(() => session.current.start(true));
   let stopped: Promise<unknown> = Promise.resolve();
   await act(async () => {
     stopped = session.current.stop();
   });
 
   await setDetails({ name: "Second set" });
-  await act(() => session.current.start(true, 90));
+  act(() => session.current.setTarget(90));
+  await act(() => session.current.start(true));
   await act(async () => {
     finishClosing();
     await stopped;

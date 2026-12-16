@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createTempoTracker, NO_READING, type TempoReading, type TempoTracker } from "../tempo-tracker";
+import { rememberedTarget, rememberTarget } from "../target";
 import { openMicrophone, type Microphone } from "../microphone";
 import type { BpmDataPoint } from "../types";
 import audioTapUrl from "./audio-tap-worklet.js?url&no-inline";
@@ -23,6 +24,10 @@ export function useTempoAnalyzer() {
   /** Keep listening while the app is hidden, because its floating window is open. */
   const [listensWhenHidden, setListensWhenHidden] = useState(false);
 
+  const [targetBpm, setTargetBpm] = useState(rememberedTarget);
+  /** The target now, for audio that arrives between renders. */
+  const targetBpmRef = useRef(targetBpm);
+
   const audioContextRef = useRef<AudioContext | null>(null);
   const microphoneRef = useRef<Microphone | null>(null);
   const trackerRef = useRef<TempoTracker | null>(null);
@@ -39,8 +44,16 @@ export function useTempoAnalyzer() {
 
   useEffect(() => () => void disconnect(), [disconnect]);
 
+  /** Works at any time. A running session keeps its microphone and the sound heard so far. */
+  const setTarget = useCallback((bpm: number | null) => {
+    targetBpmRef.current = bpm;
+    trackerRef.current?.setTarget(bpm);
+    rememberTarget(bpm);
+    setTargetBpm(bpm);
+  }, []);
+
   const start = useCallback(
-    async (targetBpm: number | null): Promise<MediaStream> => {
+    async (): Promise<MediaStream> => {
       const microphone = openMicrophone();
       microphoneRef.current = microphone;
 
@@ -54,7 +67,8 @@ export function useTempoAnalyzer() {
 
         // A stopped context can still send events, when a newer one may be running.
         const isCurrent = () => audioContextRef.current === ctx;
-        const newTracker = () => createTempoTracker({ sampleRate: ctx.sampleRate, targetBpm });
+        const newTracker = () =>
+          createTempoTracker({ sampleRate: ctx.sampleRate, targetBpm: targetBpmRef.current });
         trackerRef.current = newTracker();
         // Audio stops while the app is in the background. Beats from before
         // and after that gap don't line up, so begin again.
@@ -91,6 +105,7 @@ export function useTempoAnalyzer() {
               bpm: next.bpm && Math.round(next.bpm * 10) / 10,
               confidence: next.confidence,
               ...(next.bpm !== null && !next.isSteady && { isSettling: true }),
+              targetBpm: targetBpmRef.current,
             },
           ];
           setTimeSeries(timeSeriesRef.current);
@@ -136,6 +151,8 @@ export function useTempoAnalyzer() {
     timeSeries,
     isActive,
     audioLevel,
+    targetBpm,
+    setTarget,
     start,
     stop,
     getTimeSeries,

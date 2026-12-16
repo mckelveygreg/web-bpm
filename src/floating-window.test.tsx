@@ -65,6 +65,17 @@ it("keeps the tempo live in the floating window while the app is hidden", async 
   expect(floating.drawings()).toBeGreaterThan(3);
 });
 
+it("says how far the band is from a target changed while the window is open", async () => {
+  await openWindow();
+  await press("Target 120");
+  for (let i = 0; i < 6; i++) await press("Slower");
+  expect(floating.text()).toContain("+3");
+  expect(floating.text()).toContain("ahead");
+
+  await press("Clear");
+  expect(floating.text()).not.toContain("ahead");
+});
+
 it("still pauses listening when the app is hidden without a floating window", async () => {
   setHidden(true);
   expect(mic.isListening()).toBe(false);

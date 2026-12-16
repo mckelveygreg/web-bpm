@@ -37,10 +37,15 @@ export function installFakeMicrophone(sampleRate: number) {
     onstatechange: (() => void) | null = null;
     audioWorklet = { addModule: async () => {} };
     async resume() {
-      this.state = "running";
+      this.changeState("running");
     }
     async suspend() {
-      this.state = "suspended";
+      this.changeState("suspended");
+    }
+    private changeState(state: State) {
+      if (this.state === state) return;
+      this.state = state;
+      this.onstatechange?.();
     }
     async close() {
       this.state = "closed";
