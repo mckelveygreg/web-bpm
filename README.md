@@ -5,7 +5,7 @@
 
 A mobile-first progressive web app for tracking beats per minute in realtime. Built for live musicians who want to monitor tempo while performing.
 
-**[Launch App →](https://mckelveygreg.github.io/web-bpm/)**
+**[Launch App →](https://mckelveygreg.com/web-bpm/)**
 
 ## Features
 
@@ -31,8 +31,8 @@ A mobile-first progressive web app for tracking beats per minute in realtime. Bu
 
 ### Prerequisites
 
-- [Node.js](https://nodejs.org/) 20+
-- [Yarn](https://yarnpkg.com/) 1.x+
+- [Node.js](https://nodejs.org/) 24 or newer
+- [Yarn](https://yarnpkg.com/) 4, through Corepack: run `corepack enable`, after `npm install -g corepack` on Node 25 or newer
 
 ### Install & Run
 
@@ -58,34 +58,28 @@ yarn build
 
 Output goes to `dist/`. Preview the production build with `yarn preview`.
 
-### Lint
+### Check
 
 ```bash
 yarn lint
-```
-
-Uses [oxlint](https://oxc.rs/docs/guide/usage/linter) for fast, Rust-based linting.
-
-### Test
-
-```bash
 yarn test
+yarn test:browser
 ```
+
+`yarn test:browser` builds the app and drives it in a headless browser, with a generated beat as the microphone. Run `yarn playwright install chromium` once first.
 
 ### Tempo tracking
 
 `src/tempo-tracker.ts` takes microphone audio and a target tempo. It measures how strongly notes are attacked over time, then finds the tempo within 15% of the target that best fits the last 8 seconds. A longer window is steadier; a shorter one reacts faster.
 
-`yarn accuracy` scores it against real recordings. They are private, so the `recordings/` folder is ignored by git and this check doesn't run in CI. Each recording needs two files:
+`yarn accuracy` scores it against real recordings. They are private, so the `recordings/` folder is ignored by git and this check doesn't run in CI. A git worktree without its own copy uses the main checkout's. Each recording needs two files:
 
 - `recordings/wav/<name>.wav`: 16-bit mono, for example from `afconvert -f WAVE -d LEI16@48000 -c 1 in.m4a out.wav`
 - `recordings/beats/<name>.pulse.txt`: reference times in seconds, one per line, two per beat (the boom and the chuck)
 
 ## Deployment
 
-The app deploys to GitHub Pages automatically on push to `main` via GitHub Actions. See [.github/workflows/deploy.yml](.github/workflows/deploy.yml).
-
-Live at: **https://mckelveygreg.github.io/web-bpm/**
+Every push to `main` deploys to GitHub Pages once lint and tests pass. See [.github/workflows/deploy.yml](.github/workflows/deploy.yml).
 
 ## Browser Compatibility
 

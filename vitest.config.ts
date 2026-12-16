@@ -3,9 +3,12 @@ import { configDefaults, defineConfig } from "vitest/config";
 // `yarn accuracy` needs private recordings, so it stays out of the normal run.
 const accuracy = process.env.ACCURACY === "1";
 
+// Node 25+ has its own localStorage, which hides the one jsdom gives the tests.
+const execArgv = ["--no-experimental-webstorage"];
+
 export default defineConfig({
   define: { __COMMIT_SHA__: '"test"', __APP_VERSION__: '"test"' },
   test: accuracy
-    ? { include: ["tests/accuracy/**/*.test.ts"], testTimeout: 120_000, disableConsoleIntercept: true }
-    : { exclude: [...configDefaults.exclude, "tests/accuracy/**"] },
+    ? { include: ["tests/accuracy/**/*.test.ts"], testTimeout: 120_000, execArgv, disableConsoleIntercept: true }
+    : { execArgv, exclude: [...configDefaults.exclude, "tests/accuracy/**"] },
 });

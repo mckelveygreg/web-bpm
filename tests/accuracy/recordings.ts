@@ -1,5 +1,6 @@
+import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 /** How far either side of a moment to look for its true tempo. */
 const TRUTH_HALF_SPAN_SECONDS = 3;
@@ -58,6 +59,17 @@ function tempoCurve(pulses: number[]): (seconds: number) => number | null {
     if (from < pulses[0]! || to > pulses.at(-1)!) return null;
     return 30 / slopeOf(pulses.filter((t) => t >= from && t <= to));
   };
+}
+
+/** They aren't in git, so a worktree without its own uses the main checkout's. */
+export function findRecordings(checkout: string): string {
+  const own = join(checkout, "recordings");
+  if (existsSync(own)) return own;
+  const gitDir = execFileSync("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], {
+    cwd: checkout,
+    encoding: "utf8",
+  }).trim();
+  return join(dirname(gitDir), "recordings");
 }
 
 export function loadRecordings(root: string): Recording[] {

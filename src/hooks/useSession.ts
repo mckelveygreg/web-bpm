@@ -32,6 +32,8 @@ export interface UseSessionReturn {
 export function useSession(): UseSessionReturn {
   const bpm = useTempoAnalyzer();
   const recorder = useAudioRecorder();
+  const { start: startAnalyzer } = bpm;
+  const { startRecording } = recorder;
 
   const [isStarting, setIsStarting] = useState(false);
   const [elapsed, setElapsed] = useState(0);
@@ -63,6 +65,7 @@ export function useSession(): UseSessionReturn {
   useEffect(() => {
     return () => {
       if (timerRef.current) clearInterval(timerRef.current);
+      timerRef.current = null;
       if (wakeLockRef.current) {
         void wakeLockRef.current.release();
       }
@@ -78,26 +81,30 @@ export function useSession(): UseSessionReturn {
       setElapsed(0);
 
       setIsStarting(true);
-      const stream = await bpm.start(targetBpm).finally(() => setIsStarting(false));
+      const stream = await startAnalyzer(targetBpm).finally(() => setIsStarting(false));
 
       if (recordAudio) {
-        recorder.startRecording(stream);
+        startRecording(stream);
       }
 
-      timerRef.current = setInterval(() => {
+      const timer = setInterval(() => {
         setElapsed(Date.now() - startTimeRef.current);
       }, 500);
+      timerRef.current = timer;
 
       // Request wake lock
       if ("wakeLock" in navigator) {
         try {
-          wakeLockRef.current = await navigator.wakeLock.request("screen");
+          const wakeLock = await navigator.wakeLock.request("screen");
+          // The session may have ended, or another begun, while waiting.
+          if (timerRef.current === timer) wakeLockRef.current = wakeLock;
+          else await wakeLock.release();
         } catch {
           // Wake lock not available or denied — continue without it
         }
       }
     },
-    [bpm.start, recorder.startRecording],
+    [startAnalyzer, startRecording],
   );
 
   const stop = useCallback(async (): Promise<Session> => {

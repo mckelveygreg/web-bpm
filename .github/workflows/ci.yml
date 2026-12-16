@@ -1,9 +1,8 @@
 name: CI
 
 on:
-  push:
-    branches: [main]
   pull_request:
+  workflow_call: # deploy.yml runs this before every deploy
 
 permissions:
   contents: read
@@ -30,5 +29,16 @@ jobs:
       - name: Test
         run: yarn test
 
-      - name: Build
-        run: yarn build
+      - name: Install the test browser
+        run: yarn playwright install --with-deps --only-shell chromium
+
+      - name: Build and test in a browser
+        run: yarn test:browser
+
+      - name: Save traces of failed browser tests
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: browser-test-results
+          path: test-results
+          if-no-files-found: ignore
