@@ -134,6 +134,44 @@ test("a target set by dragging mid-session shows the drift, and is remembered", 
   await expect(page.getByRole("button", { name: /^Target 12[12]$/ })).toBeVisible();
 });
 
+test("the silent metronome pulses behind every screen it runs on, and its controls fit", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 600 });
+  await playBand(page, 117);
+  await page.addInitScript(() => localStorage.setItem("targetBpm", "120"));
+  await page.goto("./");
+  const corner = async () =>
+    (await page.screenshot({ clip: { x: 0, y: 590, width: 4, height: 4 } })).toString("base64");
+  const dark = await corner();
+
+  await page.getByRole("button", { name: "Pulse" }).click();
+  await expect.poll(corner).not.toBe(dark);
+  await page.getByRole("button", { name: "Target 120" }).click();
+  await page.getByRole("button", { name: "Clicks" }).click();
+  for (const name of ["Done", "Pulse", "Clicks", "Clear", "Slower", "Tap along", "Faster"]) {
+    await expect(page.getByRole("button", { name })).toBeInViewport({ ratio: 1 });
+  }
+  const tops = await Promise.all(
+    ["Done", "Pulse", "Clicks", "Clear"].map(
+      async (name) => (await page.getByRole("button", { name }).boundingBox())!.y,
+    ),
+  );
+  expect(new Set(tops).size).toBe(1);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
+
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect.poll(corner).toBe(dark);
+  await expect(page.getByTestId("pulse-dot")).toBeInViewport({ ratio: 1 });
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+
+  await page.getByRole("button", { name: "Done" }).click();
+  await page.getByRole("button", { name: "Start" }).click();
+  await expect(page.getByText("Recording", { exact: true })).toBeVisible();
+  await expect.poll(corner).not.toBe(dark);
+  await expect(page.getByText("3 behind")).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId("pulse-dot")).toBeHidden();
+  expect(await corner()).toBe(dark);
+});
+
 for (const size of [
   { width: 390, height: 844 },
   { width: 360, height: 600 },
