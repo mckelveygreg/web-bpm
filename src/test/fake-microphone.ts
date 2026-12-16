@@ -95,6 +95,8 @@ export function installFakeMicrophone(sampleRate: number) {
 
   return {
     getUserMedia,
+    /** Whether anything would hear the room right now. */
+    isListening: () => taps.some(({ stream, ctx }) => isLive(stream) && ctx.state === "running"),
     /** The room makes this sound: everything still listening hears it. */
     play(samples: Float32Array) {
       for (const { stream, ctx, tap } of taps) {

@@ -3,11 +3,17 @@ import { beatStatus } from "../beat-status";
 import { driftFrom } from "../drift";
 
 interface PipState {
+  isSessionActive: boolean;
   bpm: number | null;
   targetBpm: number | null;
   isStable: boolean;
   audioLevel: number;
 }
+
+/** With no new audio for this long, the last tempo is out of date. */
+const STALE_AFTER_MS = 3000;
+/** Once hidden, the browser may allow a little more audio before it stops the app. */
+const HIDDEN_GRACE_MS = 1000;
 
 const CANVAS_WIDTH = 480;
 const CANVAS_HEIGHT = 270;
@@ -17,8 +23,10 @@ const SECONDARY_COLOR = "#aaaaaa";
 const PURPLE = "#863bff";
 const BIG_FONT_BESIDE_DRIFT = "bold 100px Roboto, Helvetica, Arial, sans-serif";
 
-function drawFrame(ctx: CanvasRenderingContext2D, state: PipState) {
-  const { bpm, targetBpm, isStable, audioLevel } = state;
+function drawFrame(ctx: CanvasRenderingContext2D, state: PipState, isPaused: boolean) {
+  const { targetBpm, isStable } = state;
+  const bpm = isPaused ? null : state.bpm;
+  const audioLevel = isPaused ? 0 : state.audioLevel;
   const w = CANVAS_WIDTH;
   const h = CANVAS_HEIGHT;
 
@@ -58,7 +66,7 @@ function drawFrame(ctx: CanvasRenderingContext2D, state: PipState) {
   // Stability indicator dot + label
   const status = beatStatus(bpm, isStable);
   const statusColor = bpm ? status.color : "#555555";
-  const statusLabel = status.label;
+  const statusLabel = isPaused ? "Paused" : status.label;
 
   ctx.beginPath();
   ctx.arc(w / 2 - 50, h / 2 + 90, 8, 0, Math.PI * 2);
@@ -105,12 +113,14 @@ export function usePictureInPicture() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const stateRef = useRef<PipState>({
+    isSessionActive: false,
     bpm: null,
     targetBpm: null,
     isStable: false,
     audioLevel: 0,
   });
-  const rafRef = useRef<number>(0);
+  const staleTimerRef = useRef(0);
+  const hiddenAtRef = useRef(0);
   const [isActive, setIsActive] = useState(false);
 
   const isSupported =
@@ -131,30 +141,29 @@ export function usePictureInPicture() {
     videoRef.current = video;
 
     return () => {
-      cancelAnimationFrame(rafRef.current);
+      window.clearTimeout(staleTimerRef.current);
       if (document.pictureInPictureElement) {
         document.exitPictureInPicture().catch(() => {});
       }
     };
   }, []);
 
-  // Render loop
-  const startRenderLoop = useCallback(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
+  const draw = useCallback((isPaused = false) => {
+    const ctx = canvasRef.current?.getContext("2d");
+    if (ctx) drawFrame(ctx, stateRef.current, isPaused);
+  }, []);
 
-    const render = () => {
-      drawFrame(ctx, stateRef.current);
-      rafRef.current = requestAnimationFrame(render);
+  // Some browsers stop everything once the app is hidden, so this may be the
+  // last drawing. New audio replaces it where the browser keeps going.
+  useEffect(() => {
+    const handler = () => {
+      if (!document.hidden || !stateRef.current.isSessionActive) return;
+      hiddenAtRef.current = Date.now();
+      draw(true);
     };
-    render();
-  }, []);
-
-  const stopRenderLoop = useCallback(() => {
-    cancelAnimationFrame(rafRef.current);
-  }, []);
+    document.addEventListener("visibilitychange", handler);
+    return () => document.removeEventListener("visibilitychange", handler);
+  }, [draw]);
 
   const toggle = useCallback(async () => {
     if (!isSupported) return;
@@ -162,8 +171,6 @@ export function usePictureInPicture() {
     // Exit PiP
     if (document.pictureInPictureElement) {
       await document.exitPictureInPicture();
-      stopRenderLoop();
-      setIsActive(false);
       return;
     }
 
@@ -171,27 +178,20 @@ export function usePictureInPicture() {
     const video = videoRef.current;
     if (!canvas || !video) return;
 
-    // Start render loop before capturing
-    startRenderLoop();
-
     // Capture canvas as a video stream
     const stream = canvas.captureStream(30);
     video.srcObject = stream;
+    draw();
     await video.play();
 
     // Enter PiP
     try {
-      const pipWindow = await video.requestPictureInPicture();
+      await video.requestPictureInPicture();
       setIsActive(true);
-
-      pipWindow.addEventListener("resize", () => {
-        // Could adapt rendering here if needed
-      });
 
       video.addEventListener(
         "leavepictureinpicture",
         () => {
-          stopRenderLoop();
           setIsActive(false);
           video.pause();
           video.srcObject = null;
@@ -199,14 +199,22 @@ export function usePictureInPicture() {
         { once: true },
       );
     } catch {
-      stopRenderLoop();
       setIsActive(false);
     }
-  }, [isSupported, startRenderLoop, stopRenderLoop]);
+  }, [isSupported, draw]);
 
   const update = useCallback((state: PipState) => {
     stateRef.current = state;
-  }, []);
+    if (!document.pictureInPictureElement) return;
+    const justHidden = document.hidden && Date.now() - hiddenAtRef.current < HIDDEN_GRACE_MS;
+    if (state.isSessionActive && justHidden) return;
+
+    draw();
+    window.clearTimeout(staleTimerRef.current);
+    if (state.isSessionActive) {
+      staleTimerRef.current = window.setTimeout(() => draw(true), STALE_AFTER_MS);
+    }
+  }, [draw]);
 
   return { isSupported, isActive, toggle, update };
 }

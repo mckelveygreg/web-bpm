@@ -19,6 +19,7 @@ export interface UseSessionReturn {
   isStarting: boolean;
   isActive: boolean;
   audioLevel: number;
+  setListensWhenHidden: (listens: boolean) => void;
   elapsed: number;
   isRecordingAudio: boolean;
   metadata: SessionMetadata;
@@ -148,6 +149,7 @@ export function useSession(): UseSessionReturn {
     isStarting,
     isActive: bpm.isActive,
     audioLevel: bpm.audioLevel,
+    setListensWhenHidden: bpm.setListensWhenHidden,
     elapsed,
     isRecordingAudio: recorder.isRecording,
     metadata,
