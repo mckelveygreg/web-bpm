@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Box } from "@mui/material";
 import BpmDisplay from "../components/BpmDisplay";
 import RealtimeChart from "../components/RealtimeChart";
@@ -27,13 +27,16 @@ export default function LivePage({ onNotice }: LivePageProps) {
     return stored ? parseInt(stored, 10) : null;
   });
 
-  // Keep PiP canvas in sync with live BPM state
-  pip.update({
-    bpm: session.currentBpm,
-    targetBpm,
-    isStable: session.isStable,
-    audioLevel: session.audioLevel,
-  });
+  const { isActive, currentBpm, isStable, audioLevel, setListensWhenHidden } = session;
+  // These change with every piece of audio, so the window can tell when audio stops.
+  useEffect(() => {
+    pip.update({ isActive, bpm: currentBpm, targetBpm, isStable, audioLevel });
+  }, [pip.update, isActive, currentBpm, targetBpm, isStable, audioLevel]);
+
+  useEffect(() => {
+    setListensWhenHidden(pip.isActive);
+    return () => setListensWhenHidden(false);
+  }, [setListensWhenHidden, pip.isActive]);
 
   const setTargetBpm = useCallback(
     (bpm: number | null) => {

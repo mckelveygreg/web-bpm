@@ -22,6 +22,8 @@ export function useTempoAnalyzer() {
   const [timeSeries, setTimeSeries] = useState<BpmDataPoint[]>([]);
   const [isActive, setIsActive] = useState(false);
   const [audioLevel, setAudioLevel] = useState(0);
+  /** Keep listening while the app is hidden, because its floating window is open. */
+  const [listensWhenHidden, setListensWhenHidden] = useState(false);
 
   const audioContextRef = useRef<AudioContext | null>(null);
   const microphoneRef = useRef<Microphone | null>(null);
@@ -114,11 +116,13 @@ export function useTempoAnalyzer() {
     if (!isActive) return;
     const handler = () => {
       const ctx = audioContextRef.current;
-      void (document.hidden ? ctx?.suspend() : ctx?.resume());
+      void (document.hidden && !listensWhenHidden ? ctx?.suspend() : ctx?.resume());
     };
+    // Closing the floating window can happen while the app is hidden.
+    handler();
     document.addEventListener("visibilitychange", handler);
     return () => document.removeEventListener("visibilitychange", handler);
-  }, [isActive]);
+  }, [isActive, listensWhenHidden]);
 
   const getTimeSeries = useCallback(() => timeSeriesRef.current, []);
 
@@ -131,5 +135,6 @@ export function useTempoAnalyzer() {
     start,
     stop,
     getTimeSeries,
+    setListensWhenHidden,
   };
 }
