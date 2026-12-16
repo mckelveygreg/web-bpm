@@ -82,20 +82,14 @@ it("saves the whole session after visits to every other tab", async () => {
 });
 
 it("saves the details typed before Start and while the microphone permission is pending", async () => {
-  let allow = () => {};
-  const stream = await mic.getUserMedia();
-  mic.getUserMedia.mockReset().mockReturnValueOnce(
-    new Promise((resolve) => {
-      allow = () => resolve(stream);
-    }),
-  );
+  const prompt = await mic.holdPrompt();
   const type = (label: string, value: string) =>
     fireEvent.change(screen.getByLabelText(label), { target: { value } });
 
   type("Session name", "Friday practice");
   await press("Start Session");
   type("Venue", "The barn");
-  await act(async () => allow());
+  await prompt.allow();
   await press("Stop");
 
   expect(vi.mocked(saveSession).mock.calls[0]![0]).toMatchObject({
@@ -140,20 +134,14 @@ it("keeps the session's microphone on while the tuner starts and stops", async (
 });
 
 it("won't start a second session while the first waits for microphone permission", async () => {
-  let allow = () => {};
-  const stream = await mic.getUserMedia();
-  mic.getUserMedia.mockReset().mockReturnValueOnce(
-    new Promise((resolve) => {
-      allow = () => resolve(stream);
-    }),
-  );
+  const prompt = await mic.holdPrompt();
 
   await press("Start Session");
   await press("Sessions");
   await press("Live");
   expect(button("Start Session").disabled).toBe(true);
 
-  await act(async () => allow());
+  await prompt.allow();
   expect(button("Live · running")).toBeTruthy();
 });
 

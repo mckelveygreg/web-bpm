@@ -73,3 +73,15 @@ test("the light flashes on every metronome beat, including the first after a res
   press("Metronome");
   expect(light()).not.toBe(dark);
 });
+
+test("the light flashes when the metronome restarts straight after its first beat", () => {
+  const light = () => getComputedStyle(screen.getByTestId("metronome-light")).backgroundColor;
+  const dark = light();
+  press("Metronome");
+  wait(200);
+
+  press("Stop Metronome");
+  press("Metronome");
+
+  expect(light()).not.toBe(dark);
+});

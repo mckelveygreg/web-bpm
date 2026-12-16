@@ -279,10 +279,11 @@ export default function LiveControls({
 
 function MetronomeFlash({ beat, active }: { beat: number; active: boolean }) {
   const [fadedBeat, setFadedBeat] = useState(0);
-  const lit = beat !== 0 && beat !== fadedBeat;
+  // A stopped metronome counts from 1 again, and that beat hasn't faded yet.
+  if (beat === 0 && fadedBeat !== 0) setFadedBeat(0);
+  const lit = beat !== fadedBeat;
 
   useEffect(() => {
-    // Beat 0 fades too, so that beat 1 lights up again after a restart.
     const id = setTimeout(() => setFadedBeat(beat), 120);
     return () => clearTimeout(id);
   }, [beat]);
