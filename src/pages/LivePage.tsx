@@ -30,7 +30,7 @@ export default function LivePage({ onNotice }: LivePageProps) {
   const { isActive, currentBpm, isStable, audioLevel, setListensWhenHidden } = session;
   // These change with every piece of audio, so the window can tell when audio stops.
   useEffect(() => {
-    pip.update({ isActive, bpm: currentBpm, targetBpm, isStable, audioLevel });
+    pip.update({ isSessionActive: isActive, bpm: currentBpm, targetBpm, isStable, audioLevel });
   }, [pip.update, isActive, currentBpm, targetBpm, isStable, audioLevel]);
 
   useEffect(() => {

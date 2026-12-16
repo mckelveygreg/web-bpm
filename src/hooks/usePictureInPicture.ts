@@ -3,8 +3,7 @@ import { beatStatus } from "../beat-status";
 import { driftFrom } from "../drift";
 
 interface PipState {
-  /** Whether a session is running. */
-  isActive: boolean;
+  isSessionActive: boolean;
   bpm: number | null;
   targetBpm: number | null;
   isStable: boolean;
@@ -114,7 +113,7 @@ export function usePictureInPicture() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const stateRef = useRef<PipState>({
-    isActive: false,
+    isSessionActive: false,
     bpm: null,
     targetBpm: null,
     isStable: false,
@@ -157,15 +156,14 @@ export function usePictureInPicture() {
   // Some browsers stop everything once the app is hidden, so this may be the
   // last drawing. New audio replaces it where the browser keeps going.
   useEffect(() => {
-    if (!isActive) return;
     const handler = () => {
-      if (!document.hidden || !stateRef.current.isActive) return;
+      if (!document.hidden || !stateRef.current.isSessionActive) return;
       hiddenAtRef.current = Date.now();
       draw(true);
     };
     document.addEventListener("visibilitychange", handler);
     return () => document.removeEventListener("visibilitychange", handler);
-  }, [isActive, draw]);
+  }, [draw]);
 
   const toggle = useCallback(async () => {
     if (!isSupported) return;
@@ -208,11 +206,12 @@ export function usePictureInPicture() {
   const update = useCallback((state: PipState) => {
     stateRef.current = state;
     if (!document.pictureInPictureElement) return;
-    if (document.hidden && Date.now() - hiddenAtRef.current < HIDDEN_GRACE_MS) return;
+    const justHidden = document.hidden && Date.now() - hiddenAtRef.current < HIDDEN_GRACE_MS;
+    if (state.isSessionActive && justHidden) return;
 
     draw();
     window.clearTimeout(staleTimerRef.current);
-    if (state.isActive) {
+    if (state.isSessionActive) {
       staleTimerRef.current = window.setTimeout(() => draw(true), STALE_AFTER_MS);
     }
   }, [draw]);

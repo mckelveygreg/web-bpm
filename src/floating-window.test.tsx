@@ -107,3 +107,20 @@ it("shows the tempo again when you come back", async () => {
 
   expect(floating.text()).toContain("117.0");
 });
+
+it("doesn't say paused when the session was stopped just as the app was hidden", async () => {
+  await openWindow();
+  fireEvent.click(screen.getByRole("button", { name: "Stop" }));
+  setHidden(true);
+  await act(() => vi.advanceTimersByTimeAsync(5000));
+
+  expect(floating.text()).not.toContain("Paused");
+});
+
+it("says paused when the app is hidden while the window is still opening", async () => {
+  fireEvent.click(screen.getByRole("button", { name: "Float BPM" }));
+  setHidden(true);
+  await act(() => vi.advanceTimersByTimeAsync(0));
+
+  expect(floating.text()).toContain("Paused");
+});
