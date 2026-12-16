@@ -1,0 +1,29 @@
+.gauge {
+  padding: 8px 20px 0;
+}
+
+.track {
+  position: relative;
+  height: 36px;
+  background: var(--oxblood-light);
+}
+
+.bar {
+  position: absolute;
+  inset: 0 auto;
+  background: var(--pink);
+}
+
+.middle {
+  position: absolute;
+  inset: -6px auto -6px 50%;
+  width: 6px;
+  margin-left: -3px;
+  background: var(--pink);
+}
+
+.ends {
+  display: flex;
+  justify-content: space-between;
+  font-size: 24px;
+}

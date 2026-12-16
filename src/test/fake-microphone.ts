@@ -1,5 +1,6 @@
 import { act } from "@testing-library/react";
 import { vi } from "vitest";
+import { FakeAudioContext as FakeSpeaker } from "./fake-audio-context";
 
 type State = "running" | "suspended" | "closed";
 
@@ -26,12 +27,28 @@ const isLive = (stream: FakeStream) => stream.tracks.every((t) => t.readyState =
 export function installFakeMicrophone(sampleRate: number) {
   const taps: { stream: FakeStream; ctx: FakeAudioContext; tap: FakeWorkletNode }[] = [];
   const recorders = new Set<FakeRecorder>();
+  const speakers: FakeSpeaker[] = [];
+  let heldNote = 0;
+
+  /** The held note, and any tone the app plays, which the microphone hears too. */
+  const hearRoom = (buffer: Float32Array) => {
+    const start = Date.now() / 1000 - buffer.length / sampleRate;
+    buffer.forEach((_, i) => {
+      const time = start + i / sampleRate;
+      const note = 0.1 * Math.sin(2 * Math.PI * heldNote * (time % 1000));
+      buffer[i] = speakers.reduce((sum, speaker) => sum + speaker.sampleAt(time), note);
+    });
+  };
 
   class FakeWorkletNode {
     port: { onmessage: ((e: { data: Float32Array }) => void) | null } = { onmessage: null };
   }
 
-  class FakeAudioContext {
+  class FakeAudioContext extends FakeSpeaker {
+    constructor() {
+      super();
+      speakers.push(this);
+    }
     sampleRate = sampleRate;
     state: State = "running";
     onstatechange: (() => void) | null = null;
@@ -43,6 +60,7 @@ export function installFakeMicrophone(sampleRate: number) {
       this.state = "suspended";
     }
     async close() {
+      await super.close();
       this.state = "closed";
     }
     createMediaStreamSource(stream: FakeStream) {
@@ -58,7 +76,7 @@ export function installFakeMicrophone(sampleRate: number) {
         fftSize: 2048,
         frequencyBinCount: 1024,
         getByteTimeDomainData: (buffer: Uint8Array) => buffer.fill(128),
-        getFloatTimeDomainData: (buffer: Float32Array) => buffer.fill(0),
+        getFloatTimeDomainData: hearRoom,
         disconnect() {},
       };
     }
@@ -96,6 +114,10 @@ export function installFakeMicrophone(sampleRate: number) {
 
   return {
     getUserMedia,
+    /** Someone in the room holds this pitch, or nothing at 0. */
+    holdNote(hz: number) {
+      heldNote = hz;
+    },
     /** Holds the permission prompt open until `allow` answers it. */
     async holdPrompt() {
       const stream = await getUserMedia();

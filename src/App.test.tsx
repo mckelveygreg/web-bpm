@@ -122,13 +122,12 @@ it("says on the other tabs that a session is running", async () => {
   expect(runningNotice()).toBeNull();
 });
 
-it("keeps the session's microphone on while the tuner starts and stops", async () => {
+it("keeps the session's microphone on while the tuner opens and closes", async () => {
   await press("Start");
   await bandPlays(5);
   await press("Tuner");
-  await press("Start Tuner");
   await bandPlays(1);
-  await press("Stop");
+  await press("Sessions");
   await bandPlays(5);
   await press(/^Live/);
   await press("Stop");
