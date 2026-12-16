@@ -317,6 +317,57 @@ it("makes no sound unless clicks are turned on", async () => {
   heard.forEach((ms, i) => expect(Math.abs(ms - seen[i]!)).toBeLessThan(20));
 });
 
+it("stays silent while the speaker warms up, then clicks once a beat", async () => {
+  openApp(120);
+  await press("Pulse");
+  const speaker = mic.holdWarmUp();
+  await press("Clicks");
+  await wait(2250);
+  await speaker.finish();
+  expect(mic.soundsPlayed()).toBe(0);
+
+  expect(await flashes(mic.isSounding, 3000)).toHaveLength(6);
+  expect(mic.soundsPlayed()).toBe(6);
+});
+
+it.each([
+  ["clicks are turned off", "Clicks"],
+  ["the pulse is stopped", "Pulse"],
+  ["the target is cleared", "Clear"],
+  ["the screen is left", "Sessions"],
+  ["the app closes", null],
+])("never clicks when %s while the speaker warms up", async (_when, name) => {
+  openApp(120);
+  await press("Target 120");
+  await press("Pulse");
+  const speaker = mic.holdWarmUp();
+  await press("Clicks");
+  await wait(700);
+  if (name) await press(name);
+  else cleanup();
+  await speaker.finish();
+  await wait(3000);
+
+  expect(mic.soundsPlayed()).toBe(0);
+  expect(mic.openContexts()).toBe(0);
+});
+
+it("clicks once a beat when clicks are stopped and started while the speaker warms up", async () => {
+  openApp(120);
+  await press("Pulse");
+  const speaker = mic.holdWarmUp();
+  await press("Clicks");
+  await wait(700);
+  await press("Clicks");
+  await press("Clicks");
+  await wait(550);
+  await speaker.finish();
+
+  expect(await flashes(mic.isSounding, 3000)).toHaveLength(6);
+  expect(mic.soundsPlayed()).toBe(6);
+  expect(mic.openContexts()).toBe(1);
+});
+
 it("follows a new target with its clicks", async () => {
   openApp(120);
   await press("Target 120");

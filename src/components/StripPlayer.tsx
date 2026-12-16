@@ -1,6 +1,7 @@
-import { useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
+import { useState } from "react";
 import { formatClock } from "../format-clock";
 import { useAudioPlayback } from "../hooks/useAudioPlayback";
+import { useSliderDrag } from "../hooks/useSliderDrag";
 import { paperAt, RULER_HEIGHT, SECONDS_SHOWN } from "../paper-strip";
 import type { Session } from "../types";
 import PaperStrip from "./PaperStrip";
@@ -27,7 +28,6 @@ export default function StripPlayer({ session }: { session: Session }) {
   const audio = useAudioPlayback(audioBlob);
   // While the paper is held it stays with the finger, and the audio moves on letting go.
   const [heldAt, setHeldAt] = useState<number | null>(null);
-  const dragRef = useRef<{ pointerId: number; fromY: number; fromAt: number } | null>(null);
 
   const paperEnd = series.at(-1)?.timestamp ?? session.duration;
   const end = Math.max(paperEnd, (audio.duration ?? 0) * 1000);
@@ -44,37 +44,21 @@ export default function StripPlayer({ session }: { session: Session }) {
     sessionTargetBpm: startingTarget,
   });
 
-  const startDrag = (e: PointerEvent) => {
-    if (dragRef.current || e.button !== 0) return;
-    e.currentTarget.setPointerCapture(e.pointerId);
-    dragRef.current = { pointerId: e.pointerId, fromY: e.clientY, fromAt: at };
-    setHeldAt(at);
-  };
-  const placeUnder = (e: PointerEvent): number | null => {
-    const drag = dragRef.current;
-    if (drag?.pointerId !== e.pointerId) return null;
-    const msPerPixel = (SECONDS_SHOWN * 1000) / (e.currentTarget.clientHeight - RULER_HEIGHT);
-    return within(drag.fromAt + (e.clientY - drag.fromY) * msPerPixel);
-  };
-  const moveDrag = (e: PointerEvent) => {
-    const place = placeUnder(e);
-    if (place !== null) setHeldAt(place);
-  };
-  const endDrag = (e: PointerEvent) => {
-    if (dragRef.current?.pointerId !== e.pointerId) return;
-    const { fromAt } = dragRef.current;
-    dragRef.current = null;
-    setHeldAt(null);
-    // A touch that didn't move the paper leaves the audio alone.
-    if (heldAt !== null && heldAt !== fromAt) audio.seek(heldAt / 1000);
-  };
-
-  const handleKey = (e: KeyboardEvent) => {
-    const step = KEY_STEPS[e.key];
-    if (step === undefined) return;
-    e.preventDefault();
-    audio.seek(within(at + step * 1000) / 1000);
-  };
+  const slider = useSliderDrag({
+    value: at,
+    keySteps: KEY_STEPS,
+    onStep: (step) => audio.seek(within(at + step * 1000) / 1000),
+    onGrab: () => setHeldAt(at),
+    onDrag(from, pixelsDown, { clientHeight }) {
+      const msPerPixel = (SECONDS_SHOWN * 1000) / (clientHeight - RULER_HEIGHT);
+      setHeldAt(within(from + pixelsDown * msPerPixel));
+    },
+    onLetGo(from) {
+      setHeldAt(null);
+      // A touch that didn't move the paper leaves the audio alone.
+      if (heldAt !== null && heldAt !== from) audio.seek(heldAt / 1000);
+    },
+  });
 
   const inWords = [
     formatClock(at),
@@ -85,20 +69,13 @@ export default function StripPlayer({ session }: { session: Session }) {
   return (
     <>
       <div
+        {...slider}
         className={styles.strip}
-        role="slider"
-        tabIndex={0}
         aria-label="Moment"
-        aria-orientation="vertical"
         aria-valuemin={0}
         aria-valuemax={Math.floor(end / 1000)}
         aria-valuenow={Math.floor(at / 1000)}
         aria-valuetext={inWords.filter(Boolean).join(", ")}
-        onPointerDown={startDrag}
-        onPointerMove={moveDrag}
-        onPointerUp={endDrag}
-        onPointerCancel={endDrag}
-        onKeyDown={handleKey}
       >
         <PaperStrip series={series} at={at} targetBpm={startingTarget} secondsAhead={SECONDS_AHEAD} />
       </div>

@@ -1,10 +1,20 @@
+import { act } from "@testing-library/react";
 import { vi } from "vitest";
+
+type OpeningStep = "play" | "open";
 
 /** Stands in for the canvas, video and floating window, which jsdom lacks. */
 export function installFakePictureInPicture() {
   let drawn: string[] = [];
   let drawings = 0;
   let video: HTMLVideoElement | null = null;
+  const held = new Map<OpeningStep, Promise<void>>();
+
+  const waitIfHeld = async (step: OpeningStep) => {
+    const wait = held.get(step);
+    held.delete(step);
+    await wait;
+  };
 
   const canvas = new Proxy({} as Record<string, unknown>, {
     get: (target, name) => {
@@ -48,13 +58,16 @@ export function installFakePictureInPicture() {
   Object.defineProperty(HTMLVideoElement.prototype, "requestPictureInPicture", {
     configurable: true,
     async value(this: HTMLVideoElement) {
+      await waitIfHeld("open");
+      // Only one can be open, so another video's window closes.
+      if (video !== this) close();
       setVideo(this);
       return new EventTarget();
     },
   });
   const spies = [
     vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(canvas as never),
-    vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(),
+    vi.spyOn(HTMLMediaElement.prototype, "play").mockImplementation(() => waitIfHeld("play")),
     vi.spyOn(HTMLMediaElement.prototype, "pause").mockReturnValue(),
   ];
   // Browsers stop these callbacks while the page is hidden.
@@ -69,6 +82,20 @@ export function installFakePictureInPicture() {
     /** Everything written in the latest drawing. */
     text: () => drawn.join(" "),
     drawings: () => drawings,
+    isOpen: () => video !== null,
+    /** Holds the next window at this step of opening until `finish` or `fail`. */
+    hold(step: OpeningStep) {
+      let finish = () => {};
+      let fail = () => {};
+      held.set(
+        step,
+        new Promise((resolve, reject) => {
+          finish = resolve;
+          fail = () => reject(new DOMException("Not now", "NotAllowedError"));
+        }),
+      );
+      return { finish: () => act(async () => finish()), fail: () => act(async () => fail()) };
+    },
     /** The user closes the floating window. */
     close,
     uninstall() {

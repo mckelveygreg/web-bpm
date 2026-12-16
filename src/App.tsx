@@ -14,6 +14,8 @@ import "./poster.css";
 export default function App() {
   const [screen, setScreen] = useState<Screen>("live");
   const [viewSessionId, setViewSessionId] = useState<string | null>(null);
+  /** Something is under way on Live, besides a session. */
+  const [isLiveBusy, setIsLiveBusy] = useState(false);
   const [notice, setNotice] = useState<NoticeContent | null>(null);
 
   const dismissNotice = useCallback(() => setNotice(null), []);
@@ -28,7 +30,7 @@ export default function App() {
       <div className="poster">
         <TopBar current={viewSessionId ? null : screen} onGo={goTo} />
         <main className="poster-screen">
-          {screen === "live" && <LivePage onNotice={setNotice} />}
+          {screen === "live" && <LivePage onNotice={setNotice} onBusy={setIsLiveBusy} />}
           {screen === "sessions" && !viewSessionId && (
             <SessionsPage onViewSession={setViewSessionId} onOpenSettings={() => goTo("settings")} />
           )}
@@ -46,7 +48,9 @@ export default function App() {
         {/* A small screen has no room for it beside a problem or a session's paper strip. */}
         <InstallPrompt isHidden={notice?.kind === "problem" || viewSessionId !== null} />
       </div>
-      <UpdateLoader isBusy={notice !== null || viewSessionId !== null} />
+      <UpdateLoader
+        isBusy={notice !== null || viewSessionId !== null || screen === "tuner" || isLiveBusy}
+      />
     </SessionProvider>
   );
 }

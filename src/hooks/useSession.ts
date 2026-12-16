@@ -1,13 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTempoAnalyzer } from "./useTempoAnalyzer";
 import { useAudioRecorder } from "./useAudioRecorder";
+import { keepScreenOn } from "../keep-screen-on";
 import { saveSession } from "../services/db";
 import type { BpmDataPoint, Session } from "../types";
 
 export interface UseSessionReturn {
   currentBpm: number | null;
-  isStable: boolean;
-  timeSeries: BpmDataPoint[];
+  /** False while settling, and without a tempo. */
+  isSteady: boolean;
+  /** The last few minutes of readings, for drawing. The session saves them all. */
+  recentSeries: BpmDataPoint[];
   isStarting: boolean;
   /** Stop was pressed and the recording is still finishing. */
   isStopping: boolean;
@@ -39,29 +42,26 @@ export function useSession(): UseSessionReturn {
   const [elapsed, setElapsed] = useState(0);
 
   const startTimeRef = useRef(0);
-  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const sessionIdRef = useRef("");
   const recordAudioRef = useRef(false);
-  const wakeLockRef = useRef<WakeLockSentinel | null>(null);
+  /** Stops the running session's clock, and lets the screen sleep. */
+  const endRunningRef = useRef(() => {});
 
-  useEffect(() => {
-    return () => {
-      if (timerRef.current) clearInterval(timerRef.current);
-      timerRef.current = null;
-      if (wakeLockRef.current) {
-        void wakeLockRef.current.release();
-      }
-    };
-  }, []);
+  useEffect(() => () => endRunningRef.current(), []);
 
   const start = useCallback(
     async (recordAudio: boolean) => {
-      sessionIdRef.current = crypto.randomUUID();
+      const id = crypto.randomUUID();
+      sessionIdRef.current = id;
       recordAudioRef.current = recordAudio;
       setElapsed(0);
 
       setIsStarting(true);
-      const stream = await startAnalyzer().finally(() => setIsStarting(false));
+      const stream = await startAnalyzer().finally(() => {
+        // A start that was replaced leaves the newer one waiting.
+        if (sessionIdRef.current === id) setIsStarting(false);
+      });
+      endRunningRef.current();
       // Not before, because the permission prompt can wait for a long time.
       startTimeRef.current = Date.now();
 
@@ -76,28 +76,18 @@ export function useSession(): UseSessionReturn {
       const timer = setInterval(() => {
         setElapsed(Date.now() - startTimeRef.current);
       }, 500);
-      timerRef.current = timer;
-
-      // Request wake lock
-      if ("wakeLock" in navigator) {
-        try {
-          const wakeLock = await navigator.wakeLock.request("screen");
-          // The session may have ended, or another begun, while waiting.
-          if (timerRef.current === timer) wakeLockRef.current = wakeLock;
-          else await wakeLock.release();
-        } catch {
-          // Wake lock not available or denied — continue without it
-        }
-      }
+      const letScreenSleep = keepScreenOn();
+      endRunningRef.current = () => {
+        clearInterval(timer);
+        letScreenSleep();
+        endRunningRef.current = () => {};
+      };
     },
     [startAnalyzer, startRecording],
   );
 
   const stop = useCallback(async (): Promise<Session> => {
-    if (timerRef.current) {
-      clearInterval(timerRef.current);
-      timerRef.current = null;
-    }
+    endRunningRef.current();
 
     // Taken before the first await: a new session can begin while this one is
     // still closing, and from then on the refs belong to the new one.
@@ -112,10 +102,6 @@ export function useSession(): UseSessionReturn {
       bpmTimeSeries: getTimeSeries(),
       targetBpm,
     };
-
-    // Not awaited, so the screen can sleep even if the audio never closes.
-    void wakeLockRef.current?.release();
-    wakeLockRef.current = null;
 
     setUnsavedCount((count) => count + 1);
     try {
@@ -138,8 +124,8 @@ export function useSession(): UseSessionReturn {
 
   return {
     currentBpm: bpm.currentBpm,
-    isStable: bpm.isStable,
-    timeSeries: bpm.timeSeries,
+    isSteady: bpm.isSteady,
+    recentSeries: bpm.recentSeries,
     isStarting,
     isStopping,
     isSaving: unsavedCount > 0,

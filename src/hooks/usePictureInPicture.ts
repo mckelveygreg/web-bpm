@@ -25,13 +25,14 @@ export function usePictureInPicture() {
     isSessionActive: false,
     bpm: null,
     targetBpm: null,
-    isStable: false,
+    isSteady: false,
     audioLevel: 0,
   });
   const staleTimerRef = useRef(0);
   const hiddenAtRef = useRef(0);
   const isPausedRef = useRef(false);
   const isFontReadyRef = useRef(false);
+  const isOpeningRef = useRef(false);
   const [isActive, setIsActive] = useState(false);
 
   const isSupported =
@@ -53,7 +54,9 @@ export function usePictureInPicture() {
 
     return () => {
       window.clearTimeout(staleTimerRef.current);
-      if (document.pictureInPictureElement) {
+      // Tells a window that is still opening that nothing would draw in it.
+      videoRef.current = null;
+      if (document.pictureInPictureElement === video) {
         document.exitPictureInPicture().catch(() => {});
       }
     };
@@ -98,30 +101,32 @@ export function usePictureInPicture() {
 
     const canvas = canvasRef.current;
     const video = videoRef.current;
-    if (!canvas || !video) return;
+    if (!canvas || !video || isOpeningRef.current) return;
 
-    // Capture canvas as a video stream
-    const stream = canvas.captureStream(30);
-    video.srcObject = stream;
-    draw();
-    await video.play();
-
-    // Enter PiP
-    try {
-      await video.requestPictureInPicture();
-      setIsActive(true);
-
-      video.addEventListener(
-        "leavepictureinpicture",
-        () => {
-          setIsActive(false);
-          video.pause();
-          video.srcObject = null;
-        },
-        { once: true },
-      );
-    } catch {
+    const turnOff = () => {
       setIsActive(false);
+      video.pause();
+      video.srcObject = null;
+    };
+    const isLeft = () => videoRef.current !== video;
+
+    isOpeningRef.current = true;
+    try {
+      // Capture canvas as a video stream
+      video.srcObject = canvas.captureStream(30);
+      draw();
+      await video.play();
+      if (isLeft()) return turnOff();
+
+      // Enter PiP
+      await video.requestPictureInPicture();
+      video.addEventListener("leavepictureinpicture", turnOff, { once: true });
+      if (isLeft()) await document.exitPictureInPicture();
+      else setIsActive(true);
+    } catch {
+      turnOff();
+    } finally {
+      isOpeningRef.current = false;
     }
   }, [isSupported, draw]);
 

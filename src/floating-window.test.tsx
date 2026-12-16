@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App";
 import { installFakeMicrophone } from "./test/fake-microphone";
 import { installFakePictureInPicture } from "./test/fake-picture-in-picture";
@@ -144,6 +144,55 @@ it("says paused when the app is hidden while the window is still opening", async
   await act(() => vi.advanceTimersByTimeAsync(0));
 
   expect(floating.text()).toContain("Paused");
+});
+
+describe.each(["play", "open"] as const)("while the window waits to %s", (step) => {
+  it.each([
+    ["you leave Live", () => press("Sessions")],
+    ["the app closes", async () => cleanup()],
+  ])("leaves none open when %s", async (_, leave) => {
+    const opening = floating.hold(step);
+    await openWindow();
+    await leave();
+    await opening.finish();
+    expect(floating.isOpen()).toBe(false);
+  });
+
+  it("opens no frozen window over a newer one when you leave and come back", async () => {
+    const opening = floating.hold(step);
+    await openWindow();
+    await press("Sessions");
+    await press("Live · running");
+    await openWindow();
+    expect(floating.isOpen()).toBe(true);
+    await opening.finish();
+
+    // By the last step the browser has already closed the newer one to make room.
+    expect(floating.isOpen()).toBe(step === "play");
+    const words = step === "play" ? "Close window" : "Float BPM";
+    expect(screen.getByRole("button", { name: words })).toBeTruthy();
+  });
+
+  it("opens one window when you press twice", async () => {
+    const opening = floating.hold(step);
+    await openWindow();
+    await openWindow();
+    await opening.finish();
+    expect(floating.isOpen()).toBe(true);
+    await press("Close window");
+    expect(floating.isOpen()).toBe(false);
+    expect(screen.getByRole("button", { name: "Float BPM" })).toBeTruthy();
+  });
+
+  it("can be tried again when it fails", async () => {
+    const opening = floating.hold(step);
+    await openWindow();
+    await opening.fail();
+    expect(floating.isOpen()).toBe(false);
+    await openWindow();
+    expect(floating.isOpen()).toBe(true);
+    expect(screen.getByRole("button", { name: "Close window" })).toBeTruthy();
+  });
 });
 
 it("shows a settling tempo as a guess, with no drift until it is steady", async () => {

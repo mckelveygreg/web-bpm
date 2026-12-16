@@ -69,6 +69,64 @@ it("leaves no microphone open when the app closes during the permission prompt",
   expect(prompt.stream.active).toBe(false);
 });
 
+/** Holds a start at this step, once the microphone is allowed for the later ones. */
+const holdStart = async (step: "prompt" | "resume" | "worklet") =>
+  step === "prompt" ? (await mic.holdPrompt()).allow : mic.holdAudio(step).finish;
+
+async function everythingIsClosed() {
+  const streams = await Promise.all(mic.getUserMedia.mock.results.map((result) => result.value));
+  expect(streams.some((stream) => stream.active)).toBe(false);
+  expect(mic.openContexts()).toBe(0);
+}
+
+it.each(["prompt", "resume", "worklet"] as const)(
+  "leaves nothing running when the app closes while a session waits for its %s",
+  async (step) => {
+    const request = vi.fn(async () => ({ released: false, release: async () => {} }));
+    vi.stubGlobal("navigator", Object.assign(Object.create(navigator), { wakeLock: { request } }));
+    const letItSettle = await holdStart(step);
+    await press("Start");
+    expect(screen.getByText("Waiting for the microphone")).toBeTruthy();
+    cleanup();
+    await letItSettle();
+
+    await everythingIsClosed();
+    expect(request).not.toHaveBeenCalled();
+    expect(vi.getTimerCount()).toBe(0);
+  },
+);
+
+// The tuner has no worklet to load.
+it.each([
+  ["you leave the tuner", () => press("Sessions")],
+  ["the app closes", async () => cleanup()],
+])("leaves nothing running when %s while the tuner's audio is still starting", async (_, leave) => {
+  const audio = mic.holdAudio("resume");
+  await press("Tuner");
+  expect(screen.getByText("Waiting for the microphone")).toBeTruthy();
+  const timers = vi.getTimerCount();
+  await leave();
+  await audio.finish();
+
+  await everythingIsClosed();
+  expect(vi.getTimerCount()).toBe(timers);
+});
+
+it("runs one tuner when you leave and come back while its audio is still starting", async () => {
+  const audio = mic.holdAudio("resume");
+  mic.holdNote(440);
+  await press("Tuner");
+  await press("Sessions");
+  await press("Tuner");
+  await audio.finish();
+  await act(() => vi.advanceTimersByTimeAsync(1000));
+  expect(screen.getByText("In tune")).toBeTruthy();
+  expect(mic.openContexts()).toBe(1);
+
+  await press("Sessions");
+  await everythingIsClosed();
+});
+
 it("shares a running session's microphone with the tuner, and closes it after both stop", async () => {
   await press("Start");
   await press("Tuner");

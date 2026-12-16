@@ -1,5 +1,5 @@
 /// <reference lib="dom" />
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { holdNote, playBand } from "./generated-band";
 import { oldSession, store } from "./stored-sessions";
 
@@ -42,6 +42,17 @@ function controlsThatDontFit(page: Page): Promise<string[]> {
 const fits = (page: Page) => expect.poll(() => controlsThatDontFit(page)).toEqual([]);
 const press = (page: Page, name: string | RegExp) =>
   page.getByRole("button", { name, exact: true }).click();
+
+/** The words at the top are whole, each on one line. A narrow screen may put Recording below the others. */
+async function recordingIsSaid(page: Page) {
+  await expect(page.getByText("Recording", { exact: true })).toBeInViewport({ ratio: 1 });
+  const bar = await page.getByRole("navigation", { name: "Screens" }).evaluate((bar) => ({
+    overflow: bar.scrollWidth - bar.clientWidth,
+    heights: [...bar.children].map((child) => child.getBoundingClientRect().height),
+  }));
+  expect(bar.overflow).toBe(0);
+  expect(Math.max(...bar.heights)).toBe(48);
+}
 
 const suggestInstalling = (page: Page) =>
   page.evaluate(() => void window.dispatchEvent(new Event("beforeinstallprompt")));
@@ -110,9 +121,12 @@ test("a session fits in both views, with every screen it runs behind", async ({ 
   await fits(page);
   await press(page, "Tuner");
   await fits(page);
+  await recordingIsSaid(page);
   await press(page, "Sessions");
   await fits(page);
+  await recordingIsSaid(page);
   await press(page, "Settings");
+  await recordingIsSaid(page);
   await page.getByRole("switch", { name: "Record audio" }).click();
   await expect(page.getByText(/^This session is still recording/)).toBeVisible();
   await fits(page);
@@ -122,6 +136,22 @@ test("a session fits in both views, with every screen it runs behind", async ({ 
   await expect(page.getByText(/^Session saved/)).toBeVisible();
   await suggestInstalling(page);
   await fits(page);
+});
+
+test("the pulse's dot stays in line with the top bar below a phone's notch", async ({ page }) => {
+  const phone = await page.context().newCDPSession(page);
+  await phone.send("Emulation.setSafeAreaInsetsOverride" as never, { insets: { top: 47 } } as never);
+  await page.addInitScript(() => localStorage.setItem("targetBpm", "120"));
+  await page.goto("./");
+  await press(page, "Pulse");
+
+  const middle = async (locator: Locator) => {
+    const { y, height } = (await locator.boundingBox())!;
+    return y + height / 2;
+  };
+  const bar = await middle(page.getByRole("button", { name: "Tuner" }));
+  expect(bar).toBeGreaterThan(47);
+  expect(Math.abs((await middle(page.getByTestId("pulse-dot"))) - bar)).toBeLessThanOrEqual(1);
 });
 
 test("the tuner fits, listening or refused", async ({ page }) => {
@@ -172,6 +202,19 @@ test("saved sessions fit, however long their names and notes", async ({ page }) 
   await press(page, "Done");
   await press(page, "Delete");
   await fits(page);
+});
+
+test("a saved session fits while another one records", async ({ page }) => {
+  await store(page, [{ ...oldSession, notes: "Second tune ran away from us, and the fourth.\n".repeat(20) }], 1);
+  await playBand(page, 117);
+  await page.goto("./");
+  await press(page, "Start");
+  await press(page, "Sessions");
+  await page.getByText("Barn dance").click();
+  await expect(page.getByRole("button", { name: "Play" })).toBeVisible();
+  await recordingIsSaid(page);
+  await fits(page);
+  expect((await page.getByRole("slider", { name: "Moment" }).boundingBox())!.height).toBeGreaterThan(150);
 });
 
 test("Settings and an empty list fit", async ({ page }) => {

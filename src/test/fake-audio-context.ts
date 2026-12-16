@@ -11,7 +11,8 @@ export class FakeAudioContext {
   /** Output level at the moment the context closed. */
   levelAtClose: number | null = null;
   private closedAt = Infinity;
-  private readonly createdAt = Date.now();
+  /** When its clock began. */
+  protected createdAt = Date.now();
 
   constructor() {
     FakeAudioContext.instances.push(this);

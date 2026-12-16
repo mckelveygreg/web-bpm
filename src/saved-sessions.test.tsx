@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App";
 import { installFakeMicrophone } from "./test/fake-microphone";
 import type { BpmDataPoint, Session } from "./types";
@@ -22,7 +22,11 @@ vi.mock("./services/db", () => ({
   getSessionsSize: async () => 0,
 }));
 
-/** Stands in for the browser's audio player, which jsdom lacks. It never learns any lengths. */
+/**
+ * Stands in for the browser's audio player, which jsdom lacks. It never learns
+ * any lengths. As in a browser, a pause turns down a play that hasn't begun,
+ * and says so a moment later.
+ */
 class FakeAudio extends EventTarget {
   static latest: FakeAudio | null = null;
   paused = true;
@@ -31,16 +35,23 @@ class FakeAudio extends EventTarget {
   seeking = false;
   seekable = { length: 0 };
   allowPlay = () => {};
+  private refusePlay = () => {};
   constructor() {
     super();
     FakeAudio.latest = this;
   }
   play() {
     this.paused = false;
-    return new Promise<void>((resolve) => (this.allowPlay = resolve));
+    return new Promise<void>((resolve, reject) => {
+      this.allowPlay = resolve;
+      this.refusePlay = () => reject(new DOMException("Interrupted by a pause", "AbortError"));
+    });
   }
   pause() {
+    if (this.paused) return;
     this.paused = true;
+    this.refusePlay();
+    setTimeout(() => this.dispatchEvent(new Event("pause")));
   }
 }
 
@@ -190,6 +201,52 @@ it("stops the audio on leaving, even while it is still starting", async () => {
     audio.dispatchEvent(new Event("loadedmetadata"));
   });
   expect(audio.paused).toBe(true);
+});
+
+describe.each([
+  ["is loading", false],
+  ["is starting", true],
+])("while the audio %s", (_, isLoaded) => {
+  const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 5)));
+
+  async function pressPlay() {
+    await showList(session({ bpmTimeSeries: readings([120]), audioBlob: new Blob(["x"]) }));
+    await press(/^120 BPM/);
+    const audio = FakeAudio.latest!;
+    const load = () => act(async () => audio.dispatchEvent(new Event("loadedmetadata")));
+    if (isLoaded) await load();
+    await press("Play");
+    return {
+      audio,
+      finish: async () => {
+        if (!isLoaded) await load();
+        await act(async () => audio.allowPlay());
+        await settle();
+      },
+    };
+  }
+
+  it("stays paused after Pause", async () => {
+    const { audio, finish } = await pressPlay();
+    await press("Pause");
+    await finish();
+    expect(audio.paused).toBe(true);
+    expect(screen.getByRole("button", { name: "Play" })).toBeTruthy();
+  });
+
+  it("plays after Pause and then Play", async () => {
+    const { audio, finish } = await pressPlay();
+    fireEvent.click(screen.getByRole("button", { name: "Pause" }));
+    fireEvent.click(screen.getByRole("button", { name: "Play" }));
+    await finish();
+    expect(audio.paused).toBe(false);
+    expect(screen.getByRole("button", { name: "Pause" })).toBeTruthy();
+
+    await press("Pause");
+    await settle();
+    expect(audio.paused).toBe(true);
+    expect(screen.getByRole("button", { name: "Play" })).toBeTruthy();
+  });
 });
 
 it("says when the audio won't play, and keeps the strip", async () => {

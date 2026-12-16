@@ -49,9 +49,10 @@ export default function TempoHistory({ series, targetBpm }: TempoHistoryProps) {
       preserveAspectRatio="none"
     >
       <path d={path} fill="currentColor" />
-      {targetBpm !== null && (
-        <line className={styles.target} x2={SECONDS_SHOWN} y1={BPM_SHOWN / 2} y2={BPM_SHOWN / 2} />
-      )}
+      {targetBpm !== null &&
+        [styles.targetEdge, styles.target].map((line) => (
+          <line key={line} className={line} x2={SECONDS_SHOWN} y1={BPM_SHOWN / 2} y2={BPM_SHOWN / 2} />
+        ))}
     </svg>
   );
 }

@@ -3,7 +3,7 @@ import { loadUpdate, useIsUpdateReady } from "../services/pwaUpdate";
 import { useCurrentSession } from "../session-context";
 
 interface UpdateLoaderProps {
-  /** Something is on screen that a reload would lose. */
+  /** Something is on screen that a reload would interrupt or lose. */
   isBusy: boolean;
 }
 

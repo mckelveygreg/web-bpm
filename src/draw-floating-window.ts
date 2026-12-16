@@ -1,11 +1,10 @@
-import { beatStatus } from "./beat-status";
-import { driftInWords } from "./drift";
+import { beatInWords } from "./beat-status";
 
 export interface FloatingWindowState {
   isSessionActive: boolean;
   bpm: number | null;
   targetBpm: number | null;
-  isStable: boolean;
+  isSteady: boolean;
 }
 
 export const FLOATING_WINDOW_WIDTH = 960;
@@ -42,15 +41,13 @@ export function drawBackground(ctx: CanvasRenderingContext2D) {
 /** Needs the font loaded first: a canvas doesn't redraw itself when a font arrives. */
 export function drawFloatingWindow(
   ctx: CanvasRenderingContext2D,
-  { isSessionActive, bpm, targetBpm, isStable }: FloatingWindowState,
+  { isSessionActive, bpm, targetBpm, isSteady }: FloatingWindowState,
   isPaused: boolean,
 ) {
   drawBackground(ctx);
   if (!isSessionActive) return drawAlone(ctx, "Stopped");
   if (isPaused) return drawAlone(ctx, "Paused");
 
-  const status = beatStatus(bpm, isStable);
-  const isSteady = status === "Steady";
   // Sized for the widest tempo, so that it doesn't jump as the digits change.
   const tempoSize = sizeToFit(ctx, "000", TEMPO_WIDTH, INNER_HEIGHT / CAP_HEIGHT);
   const baseline = centredBaseline(tempoSize);
@@ -58,8 +55,7 @@ export function drawFloatingWindow(
   const size = sizeToFit(ctx, tempo, TEMPO_WIDTH, tempoSize);
   drawBigWord(ctx, tempo, MARGIN + TEMPO_WIDTH / 2, baseline, size, !isSteady);
 
-  // A guess can be far off, so it gets no drift.
-  const drift = isSteady ? driftInWords(bpm, targetBpm) : null;
+  const { status, drift } = beatInWords({ bpm, isSteady, targetBpm });
   // The drift stays on one line: a tall 3 beside 123 reads as 1233.
   drawLines(ctx, drift ? [drift] : status.split(" "), baseline);
 }

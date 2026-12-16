@@ -1,13 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { beatStatus } from "../beat-status";
+import { beatInWords } from "../beat-status";
 import type { NoticeContent } from "../components/Notice";
 import PaperStrip from "../components/PaperStrip";
 import PosterWord from "../components/PosterWord";
 import Pulse from "../components/Pulse";
 import TargetPicker from "../components/TargetPicker";
 import TempoHistory from "../components/TempoHistory";
-import { driftInWords } from "../drift";
 import { formatClock } from "../format-clock";
 import { useMetronome } from "../hooks/useMetronome";
 import { usePictureInPicture } from "../hooks/usePictureInPicture";
@@ -20,21 +19,23 @@ import styles from "./LivePage.module.css";
 interface LivePageProps {
   /** Reports how a start or stop went, even if the page has been left by then. */
   onNotice: (notice: NoticeContent | null) => void;
+  /** Says when a target is being set or the pulse runs. Leaving Live ends both. */
+  onBusy: (isBusy: boolean) => void;
 }
 
-export default function LivePage({ onNotice }: LivePageProps) {
+export default function LivePage({ onNotice, onBusy }: LivePageProps) {
   const session = useCurrentSession();
   const { update: updatePip, isActive: pipActive, ...pip } = usePictureInPicture();
   const [isPickingTarget, setIsPickingTarget] = useState(false);
   const [view, setView] = useState(rememberedLiveView);
   const switchRef = useRef<HTMLButtonElement>(null);
 
-  const { isActive, isStarting, currentBpm, isStable, audioLevel, targetBpm, setListensWhenHidden } =
+  const { isActive, isStarting, currentBpm, isSteady, audioLevel, targetBpm, setListensWhenHidden } =
     session;
   // These change with every piece of audio, so the window can tell when audio stops.
   useEffect(() => {
-    updatePip({ isSessionActive: isActive, bpm: currentBpm, targetBpm, isStable, audioLevel });
-  }, [updatePip, isActive, currentBpm, targetBpm, isStable, audioLevel]);
+    updatePip({ isSessionActive: isActive, bpm: currentBpm, targetBpm, isSteady, audioLevel });
+  }, [updatePip, isActive, currentBpm, targetBpm, isSteady, audioLevel]);
 
   useEffect(() => {
     setListensWhenHidden(pipActive);
@@ -73,14 +74,18 @@ export default function LivePage({ onNotice }: LivePageProps) {
   };
   const isPaper = view === "paper";
 
-  const status = beatStatus(currentBpm, isStable);
-  const isSteady = status === "Steady";
-  const drift = isSteady ? driftInWords(currentBpm, targetBpm) : null;
+  const { status, drift } = beatInWords({ bpm: currentBpm, isSteady, targetBpm });
   const metronome = useMetronome({
     targetBpm,
     isListening: isActive || isStarting,
     isSteady: isActive && isSteady,
   });
+
+  const isBusy = isPickingTarget || metronome.isPulsing;
+  useEffect(() => {
+    onBusy(isBusy);
+    return () => onBusy(false);
+  }, [onBusy, isBusy]);
 
   return (
     <div className={styles.live}>
@@ -126,13 +131,13 @@ export default function LivePage({ onNotice }: LivePageProps) {
             <div className={styles.history}>
               {isPaper ? (
                 <PaperStrip
-                  series={session.timeSeries}
-                  at={session.timeSeries.at(-1)?.timestamp ?? 0}
+                  series={session.recentSeries}
+                  at={session.recentSeries.at(-1)?.timestamp ?? 0}
                   targetBpm={targetBpm}
                 />
               ) : (
                 <>
-                  <TempoHistory series={session.timeSeries} targetBpm={targetBpm} />
+                  <TempoHistory series={session.recentSeries} targetBpm={targetBpm} />
                   <button
                     ref={switchRef}
                     type="button"

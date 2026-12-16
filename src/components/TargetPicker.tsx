@@ -1,4 +1,5 @@
-import { useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
+import { useState } from "react";
+import { useSliderDrag } from "../hooks/useSliderDrag";
 import { useCurrentSession } from "../session-context";
 import { addTap, HIGHEST_TARGET, LOWEST_TARGET, nearestTarget, tappedBpm } from "../target";
 import PosterWord from "./PosterWord";
@@ -19,15 +20,14 @@ const KEY_STEPS: Record<string, number> = {
 
 /** Chooses the target by tapping along, dragging, or plus and minus. */
 export default function TargetPicker() {
-  const { targetBpm, setTarget, currentBpm, isStable, isRecordingAudio } = useCurrentSession();
+  const { targetBpm, setTarget, currentBpm, isSteady, isRecordingAudio } = useCurrentSession();
   // Opening this sets nothing: until a choice is made, the number is only where to start.
   const [number, setNumber] = useState(
-    () => targetBpm ?? (isStable && currentBpm !== null ? nearestTarget(currentBpm) : USUAL_BPM),
+    () => targetBpm ?? (isSteady && currentBpm !== null ? nearestTarget(currentBpm) : USUAL_BPM),
   );
   if (targetBpm !== null && targetBpm !== number) setNumber(targetBpm);
 
   const [taps, setTaps] = useState<number[]>([]);
-  const dragRef = useRef<{ pointerId: number; fromY: number; fromBpm: number } | null>(null);
 
   const choose = (bpm: number) => {
     setTaps([]);
@@ -41,47 +41,28 @@ export default function TargetPicker() {
     if (bpm !== null) setTarget(nearestTarget(bpm));
   };
 
-  const startDrag = (e: PointerEvent) => {
-    if (dragRef.current || e.button !== 0) return;
-    e.currentTarget.setPointerCapture(e.pointerId);
-    dragRef.current = { pointerId: e.pointerId, fromY: e.clientY, fromBpm: number };
-  };
-  const moveDrag = (e: PointerEvent) => {
-    const drag = dragRef.current;
-    if (drag?.pointerId !== e.pointerId) return;
-    const bpm = nearestTarget(drag.fromBpm + (drag.fromY - e.clientY) / PIXELS_PER_BPM);
-    if (bpm !== number) choose(bpm);
-  };
-  const endDrag = (e: PointerEvent) => {
-    if (dragRef.current?.pointerId === e.pointerId) dragRef.current = null;
-  };
-
-  const handleKey = (e: KeyboardEvent) => {
-    const step = KEY_STEPS[e.key];
-    if (step === undefined) return;
-    e.preventDefault();
-    choose(number + step);
-  };
+  const slider = useSliderDrag({
+    value: number,
+    keySteps: KEY_STEPS,
+    onStep: (step) => choose(number + step),
+    onDrag(from, pixelsDown) {
+      const bpm = nearestTarget(from - pixelsDown / PIXELS_PER_BPM);
+      if (bpm !== number) choose(bpm);
+    },
+  });
 
   const hasTarget = targetBpm !== null;
 
   return (
     <>
       <div
+        {...slider}
         className={styles.dial}
-        role="slider"
-        tabIndex={0}
         aria-label="Target"
-        aria-orientation="vertical"
         aria-valuemin={LOWEST_TARGET}
         aria-valuemax={HIGHEST_TARGET}
         aria-valuenow={number}
         aria-valuetext={hasTarget ? `${number} BPM` : "No target"}
-        onPointerDown={startDrag}
-        onPointerMove={moveDrag}
-        onPointerUp={endDrag}
-        onPointerCancel={endDrag}
-        onKeyDown={handleKey}
       >
         <PosterWord isOutlined={!hasTarget}>{String(number)}</PosterWord>
       </div>

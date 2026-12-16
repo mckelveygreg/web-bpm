@@ -2,6 +2,7 @@ import { memo, useEffect, useMemo, useState } from "react";
 import PosterWord from "../components/PosterWord";
 import { formatClock } from "../format-clock";
 import { getAllSessions } from "../services/db";
+import { useCurrentSession } from "../session-context";
 import { givenName, sessionDate, sessionTempo } from "../session-summary";
 import { TRACE_HEIGHT, TRACE_WIDTH, tempoTrace } from "../tempo-trace";
 import type { Session } from "../types";
@@ -55,9 +56,18 @@ export default function SessionsPage({ onViewSession, onOpenSettings }: Sessions
   const [sessions, setSessions] = useState<Session[] | null>(null);
   const [hasFailed, setHasFailed] = useState(false);
 
+  const { isSaving } = useCurrentSession();
+
+  // Again once a session that was being saved is there to show.
   useEffect(() => {
-    getAllSessions().then(setSessions, () => setHasFailed(true));
-  }, []);
+    getAllSessions().then(
+      (saved) => {
+        setSessions(saved);
+        setHasFailed(false);
+      },
+      () => setHasFailed(true),
+    );
+  }, [isSaving]);
 
   return (
     <div className={styles.page}>

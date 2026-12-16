@@ -27,6 +27,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  setHidden(false);
   cleanup();
   vi.useRealTimers();
   vi.unstubAllGlobals();
@@ -49,6 +50,11 @@ async function bandPlays(seconds: number) {
       mic.play(band.subarray(start, start + SAMPLE_RATE));
     });
   }
+}
+
+function setHidden(hidden: boolean) {
+  Object.defineProperty(document, "hidden", { configurable: true, value: hidden });
+  act(() => void document.dispatchEvent(new Event("visibilitychange")));
 }
 
 it("saves the whole session after visits to every other tab", async () => {
@@ -115,6 +121,27 @@ it("says on the other tabs that a session is running", async () => {
   await press("Stop");
   await press("Sessions");
   expect(runningNotice()).toBeNull();
+});
+
+it("says on every screen that audio is recording, for as long as it is", async () => {
+  const isRecording = () => screen.queryAllByText("Recording").length === 1;
+  const screens = ["Sessions", "Settings", "Tuner", "Live · running"];
+  await press("Start");
+  for (const name of screens) {
+    await press(name);
+    expect(isRecording()).toBe(true);
+  }
+  await press("Stop");
+  await press("Sessions");
+  expect(isRecording()).toBe(false);
+
+  localStorage.setItem("recordAudio", "off");
+  await press("Live");
+  await press("Start");
+  for (const name of screens) {
+    await press(name);
+    expect(isRecording()).toBe(false);
+  }
 });
 
 it("keeps the session's microphone on while the tuner opens and closes", async () => {
@@ -289,7 +316,7 @@ it("says so on another tab when a session fails to save", async () => {
   expect(screen.queryByText(/^Session not saved/)).toBeNull();
 });
 
-const fakeLock = () => ({ release: vi.fn(async () => {}) });
+const fakeLock = () => ({ released: false, release: vi.fn(async () => {}) });
 
 function stubWakeLock(request: () => Promise<ReturnType<typeof fakeLock>>) {
   vi.stubGlobal("navigator", Object.assign(Object.create(navigator), { wakeLock: { request } }));
@@ -408,6 +435,105 @@ it("keeps only the new session's wake lock when the old request is granted late"
 
   await press("Stop");
   expect(second.release).toHaveBeenCalledOnce();
+});
+
+/** Every wake lock request waits for its own `grant`. */
+function holdWakeLocks() {
+  const requests: { lock: ReturnType<typeof fakeLock>; grant: () => Promise<void> }[] = [];
+  stubWakeLock(() => {
+    const lock = fakeLock();
+    return new Promise((resolve) => {
+      requests.push({ lock, grant: () => act(async () => resolve(lock)) });
+    });
+  });
+  return requests;
+}
+
+/** The browser releases the lock by itself whenever the app is hidden. */
+function leaveAndComeBack(lock: ReturnType<typeof fakeLock>) {
+  lock.released = true;
+  setHidden(true);
+  setHidden(false);
+}
+
+it("keeps the screen on again after a visit to another app, until the session stops", async () => {
+  const requests = holdWakeLocks();
+  await press("Start");
+  await requests[0]!.grant();
+  leaveAndComeBack(requests[0]!.lock);
+  expect(requests).toHaveLength(2);
+  await requests[1]!.grant();
+  expect(requests[1]!.lock.release).not.toHaveBeenCalled();
+
+  await press("Stop");
+  expect(requests[1]!.lock.release).toHaveBeenCalledOnce();
+  leaveAndComeBack(requests[1]!.lock);
+  expect(requests).toHaveLength(2);
+});
+
+it("holds one wake lock when you leave and come back before the first is granted", async () => {
+  const requests = holdWakeLocks();
+  await press("Start");
+  setHidden(true);
+  setHidden(false);
+  for (const request of requests) await request.grant();
+  const held = requests.filter(({ lock }) => lock.release.mock.calls.length === 0);
+  expect(held).toHaveLength(1);
+
+  await press("Stop");
+  for (const { lock } of requests) expect(lock.release).toHaveBeenCalledOnce();
+});
+
+it.each([
+  ["you stop", () => press("Stop")],
+  ["the app closes", async () => cleanup()],
+])("lets the screen sleep when %s before a wake lock asked for again arrives", async (_, finish) => {
+  const requests = holdWakeLocks();
+  await press("Start");
+  await requests[0]!.grant();
+  leaveAndComeBack(requests[0]!.lock);
+
+  await finish();
+  await requests[1]!.grant();
+  expect(requests[1]!.lock.release).toHaveBeenCalledOnce();
+});
+
+it("leaves the new session's wake lock alone when one asked for again arrives late", async () => {
+  const requests = holdWakeLocks();
+  await press("Start");
+  await requests[0]!.grant();
+  leaveAndComeBack(requests[0]!.lock);
+  await press("Stop");
+  await press("Start");
+  await requests[2]!.grant();
+  await requests[1]!.grant();
+
+  expect(requests[1]!.lock.release).toHaveBeenCalledOnce();
+  expect(requests[2]!.lock.release).not.toHaveBeenCalled();
+  await press("Stop");
+  expect(requests[2]!.lock.release).toHaveBeenCalledOnce();
+});
+
+it("forgets the tempo from before a spell in the background, until it hears the band again", async () => {
+  await press("Start");
+  await bandPlays(10);
+  expect(screen.getByText("Steady")).toBeTruthy();
+
+  // The browser can take a while to bring the audio back.
+  const audio = mic.holdAudio("resume");
+  setHidden(true);
+  setHidden(false);
+  expect(screen.getByText("Listening")).toBeTruthy();
+  expect(screen.queryByText("117")).toBeNull();
+
+  await audio.finish();
+  for (let i = 0; i < 7; i++) {
+    await bandPlays(1);
+    expect(screen.queryByText("Steady")).toBeNull();
+  }
+  expect(screen.getByText("Still settling")).toBeTruthy();
+  await bandPlays(2);
+  expect(screen.getByText("Steady")).toBeTruthy();
 });
 
 it("ignores the old session's audio once a new session is listening", async () => {

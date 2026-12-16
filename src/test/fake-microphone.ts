@@ -3,6 +3,8 @@ import { vi } from "vitest";
 import { FakeAudioContext as FakeSpeaker } from "./fake-audio-context";
 
 type State = "running" | "suspended" | "closed";
+/** What a session's audio waits for once it has the microphone. */
+type AudioStep = "resume" | "worklet";
 
 class FakeTrack {
   readyState: "live" | "ended" = "live";
@@ -27,8 +29,16 @@ const isLive = (stream: FakeStream) => stream.tracks.every((t) => t.readyState =
 export function installFakeMicrophone(sampleRate: number) {
   const taps: { stream: FakeStream; ctx: FakeAudioContext; tap: FakeWorkletNode }[] = [];
   const recorders = new Set<FakeRecorder>();
-  const speakers: FakeSpeaker[] = [];
+  const speakers: FakeAudioContext[] = [];
+  const held = new Map<AudioStep, Promise<void>>();
+  let isWarmingUp = false;
   let heldNote = 0;
+
+  const waitIfHeld = (step: AudioStep) => {
+    const wait = held.get(step);
+    held.delete(step);
+    return wait;
+  };
 
   /** The held note, and any tone the app plays, which the microphone hears too. */
   const hearRoom = (buffer: Float32Array) => {
@@ -50,11 +60,23 @@ export function installFakeMicrophone(sampleRate: number) {
       speakers.push(this);
     }
     sampleRate = sampleRate;
-    state: State = "running";
+    state: State = isWarmingUp ? "suspended" : "running";
     onstatechange: (() => void) | null = null;
-    audioWorklet = { addModule: async () => {} };
-    async resume() {
+    audioWorklet = { addModule: async () => waitIfHeld("worklet") };
+    /** Its clock stands still until it has warmed up. */
+    get currentTime() {
+      return this.state === "suspended" && isWarmingUp ? 0 : super.currentTime;
+    }
+    warmUp() {
+      if (this.state !== "suspended") return;
+      this.createdAt = Date.now();
       this.changeState("running");
+    }
+    async resume() {
+      const wait = waitIfHeld("resume");
+      if (wait) await wait;
+      // Closed meanwhile. A start has to notice that by itself.
+      if (this.state !== "closed") this.changeState("running");
     }
     async suspend() {
       this.changeState("suspended");
@@ -134,6 +156,25 @@ export function installFakeMicrophone(sampleRate: number) {
         }),
       );
       return { stream, allow: () => act(async () => allow()) };
+    },
+    /** Holds the next start's audio at this step until `finish`. */
+    holdAudio(step: AudioStep) {
+      let finish = () => {};
+      held.set(step, new Promise((resolve) => (finish = resolve)));
+      return { finish: () => act(async () => finish()) };
+    },
+    /** How many audio contexts are still to be closed. */
+    openContexts: () => speakers.filter(({ state }) => state !== "closed").length,
+    /** Speakers from now on are silent, with their clock at 0, until `finish`. */
+    holdWarmUp() {
+      isWarmingUp = true;
+      return {
+        finish: () =>
+          act(async () => {
+            for (const speaker of speakers) speaker.warmUp();
+            isWarmingUp = false;
+          }),
+      };
     },
     /** Whether anything would hear the room right now. */
     isListening: () => taps.some(({ stream, ctx }) => isLive(stream) && ctx.state === "running"),

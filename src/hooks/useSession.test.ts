@@ -43,6 +43,31 @@ it("saves a target set while the microphone permission is pending, and asks for 
   });
 });
 
+it("replaces a start that is still waiting with a newer one", async () => {
+  const prompt = await mic.holdPrompt();
+  const outcomes: string[] = [];
+  const start = () =>
+    act(async () => {
+      const n = outcomes.push("pending") - 1;
+      session.current.start(true).then(
+        () => (outcomes[n] = "started"),
+        () => (outcomes[n] = "cancelled"),
+      );
+    });
+  await start();
+  await start();
+  expect(session.current.isStarting).toBe(true);
+  await prompt.allow();
+  expect(outcomes).toEqual(["cancelled", "started"]);
+  expect(session.current.isStarting).toBe(false);
+
+  hear();
+  await act(() => session.current.stop());
+  expect(saveSession).toHaveBeenCalledOnce();
+  expect(vi.mocked(saveSession).mock.calls[0]![0].audioBlob?.size).toBe(1);
+  expect(mic.openContexts()).toBe(0);
+});
+
 /** The recorder keeps one byte each time. */
 const hear = () => act(() => mic.play(new Float32Array(128)));
 

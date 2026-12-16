@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import App from "./App";
 import { installFakeMicrophone } from "./test/fake-microphone";
+import { markUpdateReady } from "./services/pwaUpdate";
 import type { Session } from "./types";
 
 let saved: Session[];
@@ -268,6 +269,49 @@ it("loads an update only once the running session is saved", async () => {
   vi.useRealTimers();
   expect(saved).toHaveLength(1);
   expect(app.reload).toHaveBeenCalledOnce();
+});
+
+it("shows a session in the list once it has finished saving", async () => {
+  let finishSaving = () => {};
+  saving = new Promise((resolve) => (finishSaving = resolve));
+  render(<App />);
+  await press("Start");
+  await press("Stop");
+  await press("Sessions");
+  expect(screen.queryByRole("listitem")).toBeNull();
+
+  await act(async () => finishSaving());
+  expect(screen.getAllByRole("listitem")).toHaveLength(1);
+});
+
+it.each([
+  ["the tuner is open", () => press("Tuner"), () => press("Live")],
+  [
+    "a reference tone plays",
+    async () => {
+      await press("Tuner");
+      await press("A");
+    },
+    () => press("Sessions"),
+  ],
+  ["a target is being set", () => press("Target 120"), () => press("Done")],
+  ["the pulse runs", () => press("Pulse"), () => press("Pulse")],
+  ["the pulse runs, until Live is left", () => press("Pulse"), () => press("Sessions")],
+  [
+    "a target is being set, until Live is left",
+    () => press("Target 120"),
+    () => press("Sessions"),
+  ],
+])("holds an update back while %s, then loads it", async (_, begin, end) => {
+  const { reload } = installServiceWorker();
+  localStorage.setItem("targetBpm", "120");
+  render(<App />);
+  await begin();
+  await act(async () => markUpdateReady());
+  expect(reload).not.toHaveBeenCalled();
+
+  await end();
+  expect(reload).toHaveBeenCalledOnce();
 });
 
 it("loads an update at once when no session is running", async () => {
