@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 const SCHEDULE_AHEAD = 0.1; // seconds to schedule ahead of current time
 const LOOKAHEAD_MS = 25;    // how often to check if we need to schedule
@@ -64,6 +64,8 @@ export function useMetronome() {
     setIsPlaying(false);
     setBeat(0);
   }, []);
+
+  useEffect(() => stop, [stop]);
 
   return { isPlaying, beat, start, stop, setBpm };
 }
