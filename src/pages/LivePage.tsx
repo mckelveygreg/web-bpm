@@ -3,12 +3,12 @@ import { Box, Snackbar, Alert } from "@mui/material";
 import BpmDisplay from "../components/BpmDisplay";
 import RealtimeChart from "../components/RealtimeChart";
 import LiveControls from "../components/LiveControls";
-import { useSession } from "../hooks/useSession";
+import { useCurrentSession } from "../session-context";
 import { useMetronome } from "../hooks/useMetronome";
 import { usePictureInPicture } from "../hooks/usePictureInPicture";
 
 export default function LivePage() {
-  const session = useSession();
+  const session = useCurrentSession();
   const metronome = useMetronome();
   const pip = usePictureInPicture();
 
@@ -43,14 +43,11 @@ export default function LivePage() {
     severity: "success" | "error";
   }>({ open: false, message: "", severity: "success" });
 
-  const [isStarting, setIsStarting] = useState(false);
-
   const handleStart = useCallback(
     async (recordAudio: boolean) => {
       if (targetBpm === null) return;
       // The microphone would track the metronome instead of the band.
       metronome.stop();
-      setIsStarting(true);
       try {
         await session.start(recordAudio, targetBpm);
       } catch (err) {
@@ -62,8 +59,6 @@ export default function LivePage() {
               : "Microphone access is required",
           severity: "error",
         });
-      } finally {
-        setIsStarting(false);
       }
     },
     [session, targetBpm, metronome.stop],
@@ -110,7 +105,7 @@ export default function LivePage() {
       <Box sx={{ px: 2, mt: 2 }}>
         <LiveControls
           isActive={session.isActive}
-          isStarting={isStarting}
+          isStarting={session.isStarting}
           elapsed={session.elapsed}
           isRecordingAudio={session.isRecordingAudio}
           targetBpm={targetBpm}

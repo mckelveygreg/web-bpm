@@ -13,6 +13,7 @@ import HistoryIcon from "@mui/icons-material/History";
 import TuneIcon from "@mui/icons-material/Tune";
 import GitHubIcon from "@mui/icons-material/GitHub";
 import RefreshIcon from "@mui/icons-material/Refresh";
+import LiveTab from "./LiveTab";
 
 export type Tab = "live" | "sessions" | "tuner";
 
@@ -97,11 +98,7 @@ export default function Layout({
           pb: "env(safe-area-inset-bottom)",
         }}
       >
-        <BottomNavigationAction
-          label="Live"
-          value="live"
-          icon={<GraphicEqIcon />}
-        />
+        <LiveTab value="live" />
         <BottomNavigationAction
           label="Sessions"
           value="sessions"

@@ -7,6 +7,7 @@ import SessionsPage from "./pages/SessionsPage";
 import SessionDetailPage from "./pages/SessionDetailPage";
 import TunerPage from "./pages/TunerPage";
 import InstallPrompt from "./components/InstallPrompt";
+import SessionProvider from "./components/SessionProvider";
 import { hardRefreshApp, refreshToLatestVersion } from "./services/pwaUpdate";
 
 type RefreshNotice = {
@@ -61,25 +62,27 @@ export default function App() {
   return (
     <ThemeProvider theme={theme}>
       <CssBaseline />
-      <Layout
-        tab={tab}
-        onTabChange={handleTabChange}
-        onRefreshApp={() => {
-          void handleRefreshApp();
-        }}
-      >
-        {tab === "live" && <LivePage />}
-        {tab === "sessions" && !viewSessionId && (
-          <SessionsPage onViewSession={handleViewSession} />
-        )}
-        {tab === "sessions" && viewSessionId && (
-          <SessionDetailPage
-            sessionId={viewSessionId}
-            onBack={handleBackToSessions}
-          />
-        )}
-        {tab === "tuner" && <TunerPage />}
-      </Layout>
+      <SessionProvider>
+        <Layout
+          tab={tab}
+          onTabChange={handleTabChange}
+          onRefreshApp={() => {
+            void handleRefreshApp();
+          }}
+        >
+          {tab === "live" && <LivePage />}
+          {tab === "sessions" && !viewSessionId && (
+            <SessionsPage onViewSession={handleViewSession} />
+          )}
+          {tab === "sessions" && viewSessionId && (
+            <SessionDetailPage
+              sessionId={viewSessionId}
+              onBack={handleBackToSessions}
+            />
+          )}
+          {tab === "tuner" && <TunerPage />}
+        </Layout>
+      </SessionProvider>
       <Snackbar
         open={refreshNotice !== null}
         autoHideDuration={2500}
