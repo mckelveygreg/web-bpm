@@ -26,10 +26,10 @@ jobs:
 
       - uses: actions/setup-node@53b83947a5a98c8d113130e565377fae1a50d02f # v6.3.0
         with:
-          node-version: 24
+          node-version-file: .nvmrc
 
-      - name: Enable Corepack
-        run: corepack enable
+      - name: Install Corepack # Node 25+ no longer includes it
+        run: npm install -g corepack && corepack enable
 
       - name: Install dependencies
         run: yarn install --immutable

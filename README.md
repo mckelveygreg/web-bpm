@@ -31,8 +31,8 @@ A mobile-first progressive web app for tracking beats per minute in realtime. Bu
 
 ### Prerequisites
 
-- [Node.js](https://nodejs.org/) 24 or newer
-- [Yarn](https://yarnpkg.com/) 4, through Corepack: run `corepack enable`, after `npm install -g corepack` on Node 25 or newer
+- [Node.js](https://nodejs.org/) 26, the version in `.nvmrc`
+- [Yarn](https://yarnpkg.com/) 4, through Corepack: run `npm install -g corepack`, then `corepack enable`
 
 ### Install & Run
 
