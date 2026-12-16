@@ -10,5 +10,10 @@ export default defineConfig({
   define: { __COMMIT_SHA__: '"test"', __APP_VERSION__: '"test"' },
   test: accuracy
     ? { include: ["tests/accuracy/**/*.test.ts"], testTimeout: 120_000, execArgv, disableConsoleIntercept: true }
-    : { execArgv, exclude: [...configDefaults.exclude, "tests/accuracy/**"] },
+    : {
+        // Named folders, because worktrees under .claude/ hold other copies of the tests.
+        include: ["{src,tests}/**/*.test.{ts,tsx}"],
+        exclude: [...configDefaults.exclude, "tests/accuracy/**"],
+        execArgv,
+      },
 });
