@@ -1,3 +1,4 @@
+import { act } from "@testing-library/react";
 import { vi } from "vitest";
 
 type State = "running" | "suspended" | "closed";
@@ -95,6 +96,18 @@ export function installFakeMicrophone(sampleRate: number) {
 
   return {
     getUserMedia,
+    /** Holds the permission prompt open until `allow` answers it. */
+    async holdPrompt() {
+      const stream = await getUserMedia();
+      getUserMedia.mockClear();
+      let allow = () => {};
+      getUserMedia.mockReturnValueOnce(
+        new Promise((resolve) => {
+          allow = () => resolve(stream);
+        }),
+      );
+      return { stream, allow: () => act(async () => allow()) };
+    },
     /** Whether anything would hear the room right now. */
     isListening: () => taps.some(({ stream, ctx }) => isLive(stream) && ctx.state === "running"),
     /** The room makes this sound: everything still listening hears it. */
