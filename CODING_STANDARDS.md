@@ -18,4 +18,4 @@ Review every `await` between the user's tap and the running microphone, audio, t
 | The component unmounts | Everything it opened is closed |
 | The user starts it again | One copy is running, and the older start leaves the newer one alone |
 
-`openMicrophone` in `src/microphone.ts` is the model: the caller gets a `close` at once, before the stream exists. `holdPrompt` in `src/microphone.test.tsx` shows how to hold a start pending.
+`openMicrophone` in `src/microphone.ts` is the model: the caller gets a `close` at once, before the stream exists. `holdPrompt` in `src/test/fake-microphone.ts` shows how to hold a start pending.

@@ -85,6 +85,7 @@ export default function SessionsPage({ onViewSession }: SessionsPageProps) {
   }, []);
 
   useEffect(() => {
+    // oxlint-disable-next-line react/set-state-in-effect -- it sets state only after the database answers
     void loadSessions();
   }, [loadSessions]);
 

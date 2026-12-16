@@ -36,19 +36,6 @@ async function press(name: string | RegExp) {
   await act(() => vi.advanceTimersByTimeAsync(0));
 }
 
-/** Holds the permission prompt open until the returned function answers it. */
-async function holdPrompt() {
-  const stream = await mic.getUserMedia();
-  mic.getUserMedia.mockClear();
-  let allow = () => {};
-  mic.getUserMedia.mockReturnValueOnce(
-    new Promise((resolve) => {
-      allow = () => resolve(stream);
-    }),
-  );
-  return { stream, allow: () => act(async () => allow()) };
-}
-
 it("asks for the tuner's microphone without speech processing", async () => {
   await press("Tuner");
   await press("Start Tuner");
@@ -59,7 +46,7 @@ it("asks for the tuner's microphone without speech processing", async () => {
 });
 
 it("leaves no microphone open when you leave the tuner during the permission prompt", async () => {
-  const prompt = await holdPrompt();
+  const prompt = await mic.holdPrompt();
   await press("Tuner");
   await press("Start Tuner");
   await press("Sessions");
@@ -69,7 +56,7 @@ it("leaves no microphone open when you leave the tuner during the permission pro
 });
 
 it("opens one microphone when Start Tuner is tapped twice", async () => {
-  const prompt = await holdPrompt();
+  const prompt = await mic.holdPrompt();
   await press("Tuner");
   await press("Start Tuner");
   await press("Start Tuner");
@@ -105,7 +92,7 @@ it("lets you try again after refusing the microphone", async () => {
 });
 
 it("asks once when you leave and come back with the permission prompt still open", async () => {
-  const prompt = await holdPrompt();
+  const prompt = await mic.holdPrompt();
   await press("Tuner");
   await press("Start Tuner");
   await press("Sessions");

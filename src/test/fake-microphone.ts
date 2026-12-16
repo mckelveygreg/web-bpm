@@ -1,3 +1,4 @@
+import { act } from "@testing-library/react";
 import { vi } from "vitest";
 
 type State = "running" | "suspended" | "closed";
@@ -95,12 +96,27 @@ export function installFakeMicrophone(sampleRate: number) {
 
   return {
     getUserMedia,
+    /** Holds the permission prompt open until `allow` answers it. */
+    async holdPrompt() {
+      const stream = await getUserMedia();
+      getUserMedia.mockClear();
+      let allow = () => {};
+      getUserMedia.mockReturnValueOnce(
+        new Promise((resolve) => {
+          allow = () => resolve(stream);
+        }),
+      );
+      return { stream, allow: () => act(async () => allow()) };
+    },
     /** Whether anything would hear the room right now. */
     isListening: () => taps.some(({ stream, ctx }) => isLive(stream) && ctx.state === "running"),
     /** The room makes this sound: everything still listening hears it. */
     play(samples: Float32Array) {
       for (const { stream, ctx, tap } of taps) {
-        if (isLive(stream) && ctx.state === "running") tap.port.onmessage?.({ data: samples });
+        if (ctx.state !== "running") continue;
+        // As in Chromium, a stopped microphone sends silence until its context closes.
+        const data = isLive(stream) ? samples : new Float32Array(samples.length);
+        tap.port.onmessage?.({ data });
       }
       for (const recorder of recorders) {
         if (isLive(recorder.stream)) recorder.ondataavailable?.({ data: new Blob(["x"]) });

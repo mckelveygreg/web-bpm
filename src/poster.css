@@ -54,6 +54,10 @@ body {
   cursor: pointer;
 }
 
+.poster-button:disabled {
+  cursor: default;
+}
+
 .poster-button:focus-visible {
   outline: 3px solid currentColor;
   outline-offset: -3px;

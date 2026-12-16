@@ -100,6 +100,7 @@ export default function LivePage({ onNotice }: LivePageProps) {
               type="button"
               className={`poster-button poster-button-solid ${styles.stop}`}
               onClick={handleStop}
+              disabled={session.isStopping}
             >
               Stop
             </button>
