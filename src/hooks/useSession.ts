@@ -17,6 +17,8 @@ export interface UseSessionReturn {
   isStable: boolean;
   timeSeries: { timestamp: number; bpm: number | null; confidence: number }[];
   isStarting: boolean;
+  /** Stop was pressed and the recording is still finishing. */
+  isStopping: boolean;
   isActive: boolean;
   audioLevel: number;
   setListensWhenHidden: (listens: boolean) => void;
@@ -36,6 +38,7 @@ export function useSession(): UseSessionReturn {
   const { startRecording } = recorder;
 
   const [isStarting, setIsStarting] = useState(false);
+  const [isStopping, setIsStopping] = useState(false);
   const [elapsed, setElapsed] = useState(0);
   const [metadata, setMetadata] = useState<SessionMetadata>({
     name: "",
@@ -135,7 +138,10 @@ export function useSession(): UseSessionReturn {
     // Await the audio blob before stopping the BPM analyzer (which kills
     // the stream). MediaRecorder needs the stream alive to flush final data.
     if (recordAudioRef.current) {
-      session.audioBlob = (await recorderStopRef.current()) ?? undefined;
+      // A second stop would close the audio, and let a new session begin, too early.
+      setIsStopping(true);
+      const blob = await recorderStopRef.current().finally(() => setIsStopping(false));
+      session.audioBlob = blob ?? undefined;
     }
 
     await bpmStopRef.current();
@@ -148,6 +154,7 @@ export function useSession(): UseSessionReturn {
     isStable: bpm.isStable,
     timeSeries: bpm.timeSeries,
     isStarting,
+    isStopping,
     isActive: bpm.isActive,
     audioLevel: bpm.audioLevel,
     setListensWhenHidden: bpm.setListensWhenHidden,

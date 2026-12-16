@@ -54,12 +54,14 @@ export function useTempoAnalyzer() {
         await ctx.audioWorklet.addModule(audioTapUrl);
         if (microphoneRef.current !== microphone) throw new Error(CANCELLED);
 
+        // A stopped context can still send events, when a newer one may be running.
+        const isCurrent = () => audioContextRef.current === ctx;
         const newTracker = () => createTempoTracker({ sampleRate: ctx.sampleRate, targetBpm });
         trackerRef.current = newTracker();
         // Audio stops while the app is in the background. Beats from before
         // and after that gap don't line up, so begin again.
         ctx.onstatechange = () => {
-          if (ctx.state === "running") trackerRef.current = newTracker();
+          if (isCurrent() && ctx.state === "running") trackerRef.current = newTracker();
         };
 
         const startedAt = Date.now();
@@ -71,6 +73,9 @@ export function useTempoAnalyzer() {
 
         const tap = new AudioWorkletNode(ctx, "audio-tap", { numberOfOutputs: 0 });
         tap.port.onmessage = ({ data }: MessageEvent<Float32Array>) => {
+          // After a stop, silence keeps arriving until the context has closed.
+          if (!isCurrent()) return;
+
           level = LEVEL_SMOOTHING * level + (1 - LEVEL_SMOOTHING) * loudness(data);
           setAudioLevel(level);
 

@@ -22,6 +22,7 @@ import type { SessionMetadata } from "../hooks/useSession";
 interface LiveControlsProps {
   isActive: boolean;
   isStarting: boolean;
+  isStopping: boolean;
   elapsed: number;
   isRecordingAudio: boolean;
   targetBpm: number | null;
@@ -48,6 +49,7 @@ function formatElapsed(ms: number): string {
 export default function LiveControls({
   isActive,
   isStarting,
+  isStopping,
   elapsed,
   isRecordingAudio,
   targetBpm,
@@ -284,6 +286,7 @@ export default function LiveControls({
               color="error"
               startIcon={<StopIcon />}
               onClick={onStop}
+              disabled={isStopping}
             >
               Stop
             </Button>

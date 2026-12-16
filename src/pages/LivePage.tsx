@@ -120,6 +120,7 @@ export default function LivePage({ onNotice }: LivePageProps) {
         <LiveControls
           isActive={session.isActive}
           isStarting={session.isStarting}
+          isStopping={session.isStopping}
           elapsed={session.elapsed}
           isRecordingAudio={session.isRecordingAudio}
           targetBpm={targetBpm}
