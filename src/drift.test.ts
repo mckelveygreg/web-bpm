@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { driftFrom } from "./drift";
+import { driftFrom, driftInWords } from "./drift";
 
 it("says how far ahead of the target the band is", () => {
   expect(driftFrom(122.1, 120)).toMatchObject({ amount: "+2", label: "ahead" });
@@ -21,4 +21,12 @@ it("has nothing to say without a beat or a target", () => {
 it("treats the same distance ahead and behind alike", () => {
   expect(driftFrom(121.5, 120)).toMatchObject({ amount: "+2", label: "ahead" });
   expect(driftFrom(118.5, 120)).toMatchObject({ amount: "−2", label: "behind" });
+});
+
+it.each([
+  [123, "3 ahead"],
+  [118, "2 behind"],
+  [121, "On target"],
+])("says a tempo of %s against a target of 120 is %s", (bpm, words) => {
+  expect(driftInWords(driftFrom(bpm, 120)!)).toBe(words);
 });
