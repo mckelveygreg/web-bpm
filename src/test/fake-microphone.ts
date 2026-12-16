@@ -1,0 +1,105 @@
+import { vi } from "vitest";
+
+type State = "running" | "suspended" | "closed";
+
+class FakeTrack {
+  readyState: "live" | "ended" = "live";
+  stop() {
+    this.readyState = "ended";
+  }
+}
+
+class FakeStream {
+  tracks = [new FakeTrack()];
+  getTracks() {
+    return this.tracks;
+  }
+}
+
+const isLive = (stream: FakeStream) => stream.tracks.every((t) => t.readyState === "live");
+
+/** Stands in for the browser's microphone, Web Audio and recorder, which jsdom lacks. */
+export function installFakeMicrophone(sampleRate: number) {
+  const taps: { stream: FakeStream; ctx: FakeAudioContext; tap: FakeWorkletNode }[] = [];
+  const recorders = new Set<FakeRecorder>();
+
+  class FakeWorkletNode {
+    port: { onmessage: ((e: { data: Float32Array }) => void) | null } = { onmessage: null };
+  }
+
+  class FakeAudioContext {
+    sampleRate = sampleRate;
+    state: State = "running";
+    onstatechange: (() => void) | null = null;
+    audioWorklet = { addModule: async () => {} };
+    async resume() {
+      this.state = "running";
+    }
+    async suspend() {
+      this.state = "suspended";
+    }
+    async close() {
+      this.state = "closed";
+    }
+    createMediaStreamSource(stream: FakeStream) {
+      return {
+        connect: (node: unknown) => {
+          if (node instanceof FakeWorkletNode) taps.push({ stream, ctx: this, tap: node });
+        },
+        disconnect() {},
+      };
+    }
+    createAnalyser() {
+      return {
+        fftSize: 2048,
+        frequencyBinCount: 1024,
+        getByteTimeDomainData: (buffer: Uint8Array) => buffer.fill(128),
+        getFloatTimeDomainData: (buffer: Float32Array) => buffer.fill(0),
+        disconnect() {},
+      };
+    }
+  }
+
+  /** Records one byte for every `play` it hears. */
+  class FakeRecorder {
+    static isTypeSupported = () => true;
+    state: "inactive" | "recording" = "inactive";
+    ondataavailable: ((e: { data: Blob }) => void) | null = null;
+    onstop: (() => void) | null = null;
+    stream: FakeStream;
+    constructor(stream: FakeStream) {
+      this.stream = stream;
+    }
+    start() {
+      this.state = "recording";
+      recorders.add(this);
+    }
+    stop() {
+      this.state = "inactive";
+      recorders.delete(this);
+      queueMicrotask(() => this.onstop?.());
+    }
+  }
+
+  const getUserMedia = vi.fn(async () => new FakeStream());
+  vi.stubGlobal("AudioContext", FakeAudioContext);
+  vi.stubGlobal("AudioWorkletNode", FakeWorkletNode);
+  vi.stubGlobal("MediaRecorder", FakeRecorder);
+  Object.defineProperty(navigator, "mediaDevices", {
+    configurable: true,
+    value: { getUserMedia },
+  });
+
+  return {
+    getUserMedia,
+    /** The room makes this sound: everything still listening hears it. */
+    play(samples: Float32Array) {
+      for (const { stream, ctx, tap } of taps) {
+        if (isLive(stream) && ctx.state === "running") tap.port.onmessage?.({ data: samples });
+      }
+      for (const recorder of recorders) {
+        if (isLive(recorder.stream)) recorder.ondataavailable?.({ data: new Blob(["x"]) });
+      }
+    },
+  };
+}

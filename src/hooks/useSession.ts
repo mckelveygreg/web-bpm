@@ -16,6 +16,7 @@ export interface UseSessionReturn {
   currentBpm: number | null;
   isStable: boolean;
   timeSeries: { timestamp: number; bpm: number | null; confidence: number }[];
+  isStarting: boolean;
   isActive: boolean;
   audioLevel: number;
   elapsed: number;
@@ -26,10 +27,12 @@ export interface UseSessionReturn {
   stop: () => Promise<Session>;
 }
 
+/** Creates a session. Only SessionProvider calls this; pages use `useCurrentSession`. */
 export function useSession(): UseSessionReturn {
   const bpm = useTempoAnalyzer();
   const recorder = useAudioRecorder();
 
+  const [isStarting, setIsStarting] = useState(false);
   const [elapsed, setElapsed] = useState(0);
   const [metadata, setMetadata] = useState<SessionMetadata>({
     name: "",
@@ -73,7 +76,8 @@ export function useSession(): UseSessionReturn {
       startTimeRef.current = Date.now();
       setElapsed(0);
 
-      const stream = await bpm.start(targetBpm);
+      setIsStarting(true);
+      const stream = await bpm.start(targetBpm).finally(() => setIsStarting(false));
 
       if (recordAudio) {
         recorder.startRecording(stream);
@@ -141,6 +145,7 @@ export function useSession(): UseSessionReturn {
     currentBpm: bpm.currentBpm,
     isStable: bpm.isStable,
     timeSeries: bpm.timeSeries,
+    isStarting,
     isActive: bpm.isActive,
     audioLevel: bpm.audioLevel,
     elapsed,

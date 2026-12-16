@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Box, Button, Snackbar, Alert, Typography, Stack, ToggleButton, ToggleButtonGroup } from "@mui/material";
 import MicIcon from "@mui/icons-material/Mic";
 import MicOffIcon from "@mui/icons-material/MicOff";
@@ -17,6 +17,10 @@ const NATURAL_NOTES = [
   { note: "A", freq: 440.0 },
   { note: "B", freq: 493.88 },
 ] as const;
+
+const TONE_FADE = 0.05; // seconds
+// Leaves slack after the fade, so closing never cuts it short.
+const TONE_CLOSE_DELAY_MS = TONE_FADE * 1000 + 150;
 
 const SEMITONE = Math.pow(2, 1 / 12);
 
@@ -52,13 +56,22 @@ export default function TunerPage() {
       const now = toneCtxRef.current!.currentTime;
       gainRef.current.gain.cancelScheduledValues(now);
       gainRef.current.gain.setValueAtTime(gainRef.current.gain.value, now);
-      gainRef.current.gain.linearRampToValueAtTime(0, now + 0.05);
-      oscRef.current.stop(now + 0.05);
+      gainRef.current.gain.linearRampToValueAtTime(0, now + TONE_FADE);
+      oscRef.current.stop(now + TONE_FADE);
     }
     oscRef.current = null;
     gainRef.current = null;
     setPlayingNote(null);
   }, []);
+
+  useEffect(() => {
+    return () => {
+      stopTone();
+      const ctx = toneCtxRef.current;
+      toneCtxRef.current = null;
+      if (ctx) setTimeout(() => void ctx.close(), TONE_CLOSE_DELAY_MS);
+    };
+  }, [stopTone]);
 
   const playTone = useCallback(
     (note: string, baseFreq: number) => {
@@ -85,7 +98,7 @@ export default function TunerPage() {
 
       const gain = ctx.createGain();
       gain.gain.setValueAtTime(0, ctx.currentTime);
-      gain.gain.linearRampToValueAtTime(0.3, ctx.currentTime + 0.05);
+      gain.gain.linearRampToValueAtTime(0.3, ctx.currentTime + TONE_FADE);
 
       osc.connect(gain).connect(ctx.destination);
       osc.start();
