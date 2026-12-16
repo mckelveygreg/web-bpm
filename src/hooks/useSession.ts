@@ -113,25 +113,9 @@ export function useSession(): UseSessionReturn {
       timerRef.current = null;
     }
 
-    // Await the audio blob before stopping the BPM analyzer (which kills
-    // the stream). MediaRecorder needs the stream alive to flush final data.
-    let audioBlob: Blob | undefined;
-    if (recordAudioRef.current) {
-      const blob = await recorderStopRef.current();
-      audioBlob = blob ?? undefined;
-    }
-
-    await bpmStopRef.current();
-
-    // Release wake lock
-    if (wakeLockRef.current) {
-      await wakeLockRef.current.release();
-      wakeLockRef.current = null;
-    }
-
-    const duration = Date.now() - startTimeRef.current;
+    // Taken before the first await: a new session can begin while this one is
+    // still closing, and from then on the refs belong to the new one.
     const md = metadataRef.current;
-
     const session: Session = {
       id: sessionIdRef.current,
       name: md.name || `Session ${new Date().toLocaleDateString()}`,
@@ -139,12 +123,22 @@ export function useSession(): UseSessionReturn {
       genre: md.genre,
       notes: md.notes,
       createdAt: new Date(startTimeRef.current),
-      duration,
+      duration: Date.now() - startTimeRef.current,
       bpmTimeSeries: bpmGetTimeSeriesRef.current(),
       targetBpm: targetBpmRef.current,
-      audioBlob,
     };
 
+    // Not awaited, so the screen can sleep even if the audio never closes.
+    void wakeLockRef.current?.release();
+    wakeLockRef.current = null;
+
+    // Await the audio blob before stopping the BPM analyzer (which kills
+    // the stream). MediaRecorder needs the stream alive to flush final data.
+    if (recordAudioRef.current) {
+      session.audioBlob = (await recorderStopRef.current()) ?? undefined;
+    }
+
+    await bpmStopRef.current();
     await saveSession(session);
     return session;
   }, []);

@@ -165,18 +165,120 @@ it("says so on another tab when a session fails to save", async () => {
   expect(screen.getByText("Failed to save session")).toBeTruthy();
 });
 
+const fakeLock = () => ({ release: vi.fn(async () => {}) });
+
+function stubWakeLock(request: () => Promise<ReturnType<typeof fakeLock>>) {
+  vi.stubGlobal("navigator", Object.assign(Object.create(navigator), { wakeLock: { request } }));
+}
+
+/** Holds the first wake lock request until `grant`; later ones get `next`. */
+function holdWakeLock(next = fakeLock()) {
+  let resolveFirst = (_lock: typeof next) => {};
+  const first = new Promise<typeof next>((resolve) => (resolveFirst = resolve));
+  stubWakeLock(vi.fn(async () => next).mockReturnValueOnce(first));
+  return { grant: (lock: typeof next) => act(async () => resolveFirst(lock)) };
+}
+
 it.each([
   ["you stop", () => press("Stop")],
   ["the app closes", async () => cleanup()],
 ])("lets the screen sleep when %s before the wake lock arrives", async (_, finish) => {
-  const lock = { release: vi.fn(async () => {}) };
-  let grant = (_lock: typeof lock) => {};
-  const request = () => new Promise<typeof lock>((resolve) => (grant = resolve));
-  vi.stubGlobal("navigator", Object.assign(Object.create(navigator), { wakeLock: { request } }));
+  const lock = fakeLock();
+  const { grant } = holdWakeLock();
   await press("Start Session");
 
   await finish();
-  await act(async () => grant(lock));
+  await grant(lock);
 
   expect(lock.release).toHaveBeenCalledOnce();
+});
+
+/** Holds the next audio context to close in the middle of closing until `finish`. */
+function holdClose() {
+  let finish = () => {};
+  vi.spyOn(AudioContext.prototype, "close").mockReturnValueOnce(
+    new Promise((resolve) => (finish = resolve)),
+  );
+  return { finish: () => act(async () => finish()) };
+}
+
+it("saves a stopped session as it was when another starts before its audio closes", async () => {
+  const type = (label: string, value: string) =>
+    fireEvent.change(screen.getByLabelText(label), { target: { value } });
+  const closing = holdClose();
+  const firstStartedAt = new Date();
+  type("Session name", "First set");
+  await press("Start Session");
+  await bandPlays(5);
+  await press("Stop");
+
+  type("Session name", "Second set");
+  type("Target BPM", "90");
+  const secondStartedAt = new Date();
+  await press("Start Session");
+  await bandPlays(8);
+  await closing.finish();
+  await press("Stop");
+
+  const [first, second] = vi.mocked(saveSession).mock.calls.map(([session]) => session);
+  expect(first).toMatchObject({
+    name: "First set",
+    createdAt: firstStartedAt,
+    duration: 5000,
+    targetBpm: 120,
+  });
+  expect(first!.bpmTimeSeries.at(-1)!.timestamp).toBe(5000);
+  expect(second).toMatchObject({
+    name: "Second set",
+    createdAt: secondStartedAt,
+    duration: 8000,
+    targetBpm: 90,
+  });
+  expect(second!.bpmTimeSeries.at(-1)!.timestamp).toBe(8000);
+  expect(second!.id).not.toBe(first!.id);
+});
+
+it("keeps the new session's wake lock when the old session's audio closes", async () => {
+  const [first, second] = [fakeLock(), fakeLock()];
+  stubWakeLock(vi.fn(async () => second).mockResolvedValueOnce(first));
+  const closing = holdClose();
+  await press("Start Session");
+  await press("Stop");
+  expect(first.release).toHaveBeenCalledOnce();
+
+  await press("Start Session");
+  await closing.finish();
+  expect(second.release).not.toHaveBeenCalled();
+
+  await press("Stop");
+  expect(second.release).toHaveBeenCalledOnce();
+});
+
+it("lets the screen sleep after the new session when the old wake lock was slow to release", async () => {
+  const [first, second] = [fakeLock(), fakeLock()];
+  let released = () => {};
+  first.release.mockReturnValueOnce(new Promise((resolve) => (released = resolve)));
+  stubWakeLock(vi.fn(async () => second).mockResolvedValueOnce(first));
+  await press("Start Session");
+  await press("Stop");
+  await press("Start Session");
+  await act(async () => released());
+
+  await press("Stop");
+  expect(second.release).toHaveBeenCalledOnce();
+});
+
+it("keeps only the new session's wake lock when the old request is granted late", async () => {
+  const [first, second] = [fakeLock(), fakeLock()];
+  const { grant } = holdWakeLock(second);
+  await press("Start Session");
+  await press("Stop");
+  await press("Start Session");
+  await grant(first);
+
+  expect(first.release).toHaveBeenCalledOnce();
+  expect(second.release).not.toHaveBeenCalled();
+
+  await press("Stop");
+  expect(second.release).toHaveBeenCalledOnce();
 });
