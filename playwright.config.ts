@@ -1,7 +1,7 @@
 import { defineConfig, devices } from "@playwright/test";
 
-// Not 4173, so this can run while `yarn preview` is open.
-const PORT = 4183;
+// Not 4173, so this can run while `yarn preview` is open. Set E2E_PORT to run two worktrees at once.
+const PORT = Number(process.env.E2E_PORT ?? 4183);
 const url = `http://localhost:${PORT}/web-bpm/`;
 
 export default defineConfig({
