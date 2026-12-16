@@ -85,6 +85,7 @@ export function useTempoAnalyzer() {
               timestamp: now - startedAt,
               bpm: next.bpm && Math.round(next.bpm * 10) / 10,
               confidence: next.confidence,
+              ...(next.bpm !== null && !next.isSteady && { isSettling: true }),
             },
           ];
           setTimeSeries(timeSeriesRef.current);

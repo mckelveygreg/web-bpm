@@ -3,7 +3,7 @@ import { v4 as uuidv4 } from "uuid";
 import { useTempoAnalyzer } from "./useTempoAnalyzer";
 import { useAudioRecorder } from "./useAudioRecorder";
 import { saveSession } from "../services/db";
-import type { Session } from "../types";
+import type { BpmDataPoint, Session } from "../types";
 
 export interface SessionMetadata {
   name: string;
@@ -15,7 +15,7 @@ export interface SessionMetadata {
 export interface UseSessionReturn {
   currentBpm: number | null;
   isStable: boolean;
-  timeSeries: { timestamp: number; bpm: number | null; confidence: number }[];
+  timeSeries: BpmDataPoint[];
   isStarting: boolean;
   isActive: boolean;
   audioLevel: number;

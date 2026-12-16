@@ -1,10 +1,10 @@
 export interface BeatStatus {
-  label: "Locked" | "Settling" | "Listening";
+  label: "Steady" | "Still settling" | "Listening";
   color: string;
 }
 
 export function beatStatus(bpm: number | null, isStable: boolean): BeatStatus {
   if (bpm === null) return { label: "Listening", color: "#f44336" };
-  if (isStable) return { label: "Locked", color: "#4caf50" };
-  return { label: "Settling", color: "#ff9800" };
+  if (isStable) return { label: "Steady", color: "#4caf50" };
+  return { label: "Still settling", color: "#ff9800" };
 }

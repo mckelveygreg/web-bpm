@@ -57,7 +57,7 @@ async function bandPlays(seconds: number) {
 }
 
 it("saves the whole session after visits to every other tab", async () => {
-  await press("Start Session");
+  await press("Start");
   await bandPlays(15);
   await press("Sessions");
   await bandPlays(10);
@@ -66,7 +66,7 @@ it("saves the whole session after visits to every other tab", async () => {
   await press(/^Live/);
 
   expect(screen.getByText("0:35")).toBeTruthy();
-  expect(screen.getByText("REC")).toBeTruthy();
+  expect(screen.getByText("Recording")).toBeTruthy();
 
   await bandPlays(5);
   await press("Stop");
@@ -82,18 +82,20 @@ it("saves the whole session after visits to every other tab", async () => {
 });
 
 it("starts without a target, settles, and saves the tempo with no target", async () => {
-  fireEvent.change(screen.getByLabelText("Target BPM"), { target: { value: "" } });
-  await press("Start Session");
+  cleanup();
+  localStorage.clear();
+  render(<App />);
+  await press("Start");
   expect(screen.getByText("Listening")).toBeTruthy();
 
   await bandPlays(6);
-  expect(screen.getByText("117.0")).toBeTruthy();
-  expect(screen.getByText("Settling")).toBeTruthy();
-  expect(screen.queryByText(/ahead|behind|on target/)).toBeNull();
+  expect(screen.getByText("117")).toBeTruthy();
+  expect(screen.getByText("Still settling")).toBeTruthy();
+  expect(screen.queryByText(/ahead|behind|on target/i)).toBeNull();
 
   await bandPlays(4);
-  expect(screen.getByText("117.0")).toBeTruthy();
-  expect(screen.getByText("Locked")).toBeTruthy();
+  expect(screen.getByText("117")).toBeTruthy();
+  expect(screen.getByText("Steady")).toBeTruthy();
 
   await press("Stop");
   const saved = vi.mocked(saveSession).mock.calls[0]![0];
@@ -108,7 +110,7 @@ it("says on the other tabs that a session is running", async () => {
   expect(runningNotice()).toBeNull();
 
   await press("Live");
-  await press("Start Session");
+  await press("Start");
   await press("Sessions");
   expect(runningNotice()).toBeTruthy();
   await press("Tuner");
@@ -121,7 +123,7 @@ it("says on the other tabs that a session is running", async () => {
 });
 
 it("keeps the session's microphone on while the tuner starts and stops", async () => {
-  await press("Start Session");
+  await press("Start");
   await bandPlays(5);
   await press("Tuner");
   await press("Start Tuner");
@@ -145,11 +147,13 @@ it("won't start a second session while the first waits for microphone permission
     }),
   );
 
-  await press("Start Session");
+  await press("Start");
   await press("Sessions");
   await press("Live");
-  expect(button("Start Session").disabled).toBe(true);
+  expect(button("Start").disabled).toBe(true);
+  expect(screen.getByText("Waiting for the microphone")).toBeTruthy();
 
+  await press("Sessions");
   await act(async () => allow());
   expect(button("Live · running")).toBeTruthy();
 });
@@ -162,11 +166,61 @@ it("says so on another tab when a session fails to start", async () => {
     }),
   );
 
-  await press("Start Session");
+  await press("Start");
   await press("Sessions");
   await act(async () => deny());
 
   expect(screen.getByText("Permission denied")).toBeTruthy();
+});
+
+it("explains a refused microphone until you start again", async () => {
+  const refused = Object.assign(new Error("Permission denied"), { name: "NotAllowedError" });
+  mic.getUserMedia.mockRejectedValueOnce(refused);
+  await press("Start");
+  await act(() => vi.advanceTimersByTimeAsync(60_000));
+  expect(screen.getByText(/^The microphone is blocked\. Allow it/)).toBeTruthy();
+
+  await press("Start");
+  expect(screen.queryByText(/microphone is blocked/)).toBeNull();
+  expect(screen.getByText("Listening")).toBeTruthy();
+});
+
+it("says the session is saved, then clears the message", async () => {
+  await press("Start");
+  await bandPlays(5);
+  await press("Stop");
+  expect(screen.getByText("Session saved, 0:05")).toBeTruthy();
+
+  await act(() => vi.advanceTimersByTimeAsync(5000));
+  expect(screen.queryByText(/^Session saved/)).toBeNull();
+});
+
+it("goes back to Listening when the band stops", async () => {
+  await press("Start");
+  await bandPlays(10);
+  expect(screen.getByText("Steady")).toBeTruthy();
+  const silence = new Float32Array(SAMPLE_RATE);
+  for (let i = 0; i < 10; i++) {
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1000);
+      mic.play(silence);
+    });
+  }
+
+  expect(screen.getByText("Listening")).toBeTruthy();
+  expect(screen.queryByText("117")).toBeNull();
+  expect(screen.getByRole("img", { name: "Tempo over the last 3 minutes" })).toBeTruthy();
+});
+
+it("keeps the install suggestion away while a session is running", async () => {
+  fireEvent(window, new Event("beforeinstallprompt"));
+  const suggestion = () => screen.queryByText("Install Web BPM for offline use");
+  expect(suggestion()).toBeTruthy();
+
+  await press("Start");
+  expect(suggestion()).toBeNull();
+  await press("Stop");
+  expect(suggestion()).toBeTruthy();
 });
 
 it("says so on another tab when a session fails to save", async () => {
@@ -177,12 +231,14 @@ it("says so on another tab when a session fails to save", async () => {
     }),
   );
 
-  await press("Start Session");
+  await press("Start");
   await press("Stop");
   await press("Sessions");
   await act(async () => fail());
 
-  expect(screen.getByText("Failed to save session")).toBeTruthy();
+  expect(screen.getByText(/^Session not saved/)).toBeTruthy();
+  await press("OK");
+  expect(screen.queryByText(/^Session not saved/)).toBeNull();
 });
 
 it.each([
@@ -193,7 +249,7 @@ it.each([
   let grant = (_lock: typeof lock) => {};
   const request = () => new Promise<typeof lock>((resolve) => (grant = resolve));
   vi.stubGlobal("navigator", Object.assign(Object.create(navigator), { wakeLock: { request } }));
-  await press("Start Session");
+  await press("Start");
 
   await finish();
   await act(async () => grant(lock));

@@ -1,0 +1,13 @@
+.notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 72px;
+  padding: 8px 6px 8px 20px;
+}
+
+.notice[data-kind="problem"] {
+  background: var(--pink);
+  color: var(--oxblood);
+}

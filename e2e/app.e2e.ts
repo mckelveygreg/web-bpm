@@ -2,23 +2,25 @@
 import { expect, test } from "@playwright/test";
 import { microphoneStates, playBand } from "./generated-band";
 
-test("a session shows drift, survives other tabs, and saves", async ({ page }) => {
+test("a session survives visits to the other screens, and saves", async ({ page }) => {
   await playBand(page, 117);
+  await page.addInitScript(() => localStorage.setItem("targetBpm", "120"));
   await page.goto("./");
-  await page.getByLabel("Target BPM").fill("120");
-  await page.getByRole("button", { name: "Start Session" }).click();
+  await page.getByRole("button", { name: "Start" }).click();
 
-  await expect(page.getByText("−3", { exact: true })).toBeVisible({ timeout: 20_000 });
-  await expect(page.getByText("behind", { exact: true })).toBeVisible();
+  await expect(page.getByText(/^11[67]$/)).toBeVisible({ timeout: 20_000 });
 
   await page.getByRole("button", { name: "Tuner" }).click();
   await page.getByRole("button", { name: "Sessions" }).click();
   await page.getByRole("button", { name: "Live · running" }).click();
-  await expect(page.getByText("REC")).toBeVisible();
+  await expect(page.getByText("Recording", { exact: true })).toBeVisible();
   expect(await microphoneStates(page)).toEqual(["live"]);
 
-  await page.getByRole("button", { name: "Stop", exact: true }).click();
-  await expect(page.getByText(/^Session ".*" saved$/)).toBeVisible();
+  // The whole screen becomes Start, so an accidental double tap must not land on it.
+  const stop = (await page.getByRole("button", { name: "Stop", exact: true }).boundingBox())!;
+  await page.mouse.dblclick(stop.x + stop.width / 2, stop.y + stop.height / 2);
+  await expect(page.getByText(/^Session saved, 0:\d\d$/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Start" })).toBeVisible();
   expect(await microphoneStates(page)).toEqual(["ended"]);
 
   await page.getByRole("button", { name: "Sessions" }).click();
@@ -29,12 +31,12 @@ test("a session shows drift, survives other tabs, and saves", async ({ page }) =
 test("a session without a target saves and opens again", async ({ page }) => {
   await playBand(page, 92);
   await page.goto("./");
-  await page.getByRole("button", { name: "Start Session" }).click();
+  await page.getByRole("button", { name: "Start" }).click();
 
-  await expect(page.getByText(/^92\.\d$/)).toBeVisible({ timeout: 20_000 });
-  await expect(page.getByText("Locked")).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText(/^9[12]$/)).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText("Steady")).toBeAttached({ timeout: 20_000 });
   await page.getByRole("button", { name: "Stop", exact: true }).click();
-  await expect(page.getByText(/^Session ".*" saved$/)).toBeVisible();
+  await expect(page.getByText(/^Session saved, 0:\d\d$/)).toBeVisible();
 
   await page.reload();
   await page.getByRole("button", { name: "Sessions" }).click();
@@ -43,6 +45,28 @@ test("a session without a target saves and opens again", async ({ page }) => {
   await expect(page.getByText(/Target/)).toBeHidden();
 });
 
+for (const size of [
+  { width: 390, height: 844 },
+  { width: 360, height: 600 },
+]) {
+  test(`the tempo fills a ${size.width} by ${size.height} screen, with Stop in reach`, async ({ page }) => {
+    await page.setViewportSize(size);
+    await playBand(page, 117);
+    await page.goto("./");
+    const start = page.getByRole("button", { name: "Start" });
+    await start.click({ position: { x: 10, y: (await start.boundingBox())!.height - 10 } });
+
+    const tempo = page.getByText(/^11[67]$/);
+    await expect(tempo).toBeVisible({ timeout: 20_000 });
+    await expect
+      .poll(async () => (await tempo.boundingBox())!.width / size.width)
+      .toBeGreaterThan(0.85);
+    await expect(tempo).toBeInViewport({ ratio: 1 });
+    await expect(page.getByRole("button", { name: "Stop", exact: true })).toBeInViewport({ ratio: 1 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(size.width);
+  });
+}
+
 test("the app opens without a connection after the first visit", async ({ page, context }) => {
   await page.goto("./");
   await page.evaluate(() => navigator.serviceWorker.ready);
@@ -50,5 +74,9 @@ test("the app opens without a connection after the first visit", async ({ page, 
   await context.setOffline(true);
   await page.reload();
 
-  await expect(page.getByRole("button", { name: "Start Session" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Start" })).toBeVisible();
+  const fonts = await page.evaluate(async () =>
+    (await document.fonts.load('1em "League Gothic"')).map((font) => font.status),
+  );
+  expect(fonts).toEqual(["loaded"]);
 });

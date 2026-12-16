@@ -1,39 +1,30 @@
 import { useCallback, useEffect, useState } from "react";
-import { Box } from "@mui/material";
-import BpmDisplay from "../components/BpmDisplay";
-import RealtimeChart from "../components/RealtimeChart";
-import LiveControls from "../components/LiveControls";
-import { useCurrentSession } from "../session-context";
-import { useMetronome } from "../hooks/useMetronome";
+import { beatStatus } from "../beat-status";
+import type { NoticeContent } from "../components/Notice";
+import PosterWord from "../components/PosterWord";
+import TempoHistory from "../components/TempoHistory";
+import { formatClock } from "../format-clock";
 import { usePictureInPicture } from "../hooks/usePictureInPicture";
-
-export interface SessionNotice {
-  message: string;
-  severity: "success" | "error";
-}
+import { microphoneProblem } from "../microphone-problem";
+import { useCurrentSession } from "../session-context";
+import styles from "./LivePage.module.css";
 
 interface LivePageProps {
   /** Reports how a start or stop went, even if the page has been left by then. */
-  onNotice: (notice: SessionNotice) => void;
+  onNotice: (notice: NoticeContent | null) => void;
+}
+
+function rememberedTarget(): number | null {
+  const stored = localStorage.getItem("targetBpm");
+  return stored ? parseInt(stored, 10) : null;
 }
 
 export default function LivePage({ onNotice }: LivePageProps) {
   const session = useCurrentSession();
-  const {
-    isPlaying: metronomeActive,
-    beat: metronomeBeat,
-    start: startMetronome,
-    stop: stopMetronome,
-    setBpm: setMetronomeBpm,
-  } = useMetronome();
   const { update: updatePip, isActive: pipActive, ...pip } = usePictureInPicture();
+  const [targetBpm] = useState(rememberedTarget);
 
-  const [targetBpm, setTargetBpmLocal] = useState<number | null>(() => {
-    const stored = localStorage.getItem("targetBpm");
-    return stored ? parseInt(stored, 10) : null;
-  });
-
-  const { isActive, currentBpm, isStable, audioLevel, setListensWhenHidden } = session;
+  const { isActive, isStarting, currentBpm, isStable, audioLevel, setListensWhenHidden } = session;
   // These change with every piece of audio, so the window can tell when audio stops.
   useEffect(() => {
     updatePip({ isSessionActive: isActive, bpm: currentBpm, targetBpm, isStable, audioLevel });
@@ -44,103 +35,77 @@ export default function LivePage({ onNotice }: LivePageProps) {
     return () => setListensWhenHidden(false);
   }, [setListensWhenHidden, pipActive]);
 
-  const setTargetBpm = useCallback(
-    (bpm: number | null) => {
-      setTargetBpmLocal(bpm);
-      if (bpm !== null) {
-        localStorage.setItem("targetBpm", String(bpm));
-      } else {
-        localStorage.removeItem("targetBpm");
-      }
-      if (bpm && metronomeActive) {
-        setMetronomeBpm(bpm);
-      }
-    },
-    [metronomeActive, setMetronomeBpm],
-  );
-
-  const handleStart = useCallback(
-    async (recordAudio: boolean) => {
-      // The microphone would track the metronome instead of the band.
-      stopMetronome();
-      try {
-        await session.start(recordAudio, targetBpm);
-      } catch (err) {
-        onNotice({
-          message:
-            err instanceof Error
-              ? err.message
-              : "Microphone access is required",
-          severity: "error",
-        });
-      }
-    },
-    [session, targetBpm, stopMetronome, onNotice],
-  );
+  const { start, stop } = session;
+  const handleStart = useCallback(async () => {
+    onNotice(null);
+    try {
+      await start(true, targetBpm);
+    } catch (err) {
+      onNotice({ message: microphoneProblem(err), kind: "problem" });
+    }
+  }, [start, targetBpm, onNotice]);
 
   const handleStop = useCallback(async () => {
+    // Shown at once, so that a second tap on Stop lands here and not on Start.
+    onNotice({ message: "Saving the session", kind: "progress" });
     try {
-      const saved = await session.stop();
-      onNotice({
-        message: `Session "${saved.name}" saved`,
-        severity: "success",
-      });
+      const saved = await stop();
+      onNotice({ message: `Session saved, ${formatClock(saved.duration)}`, kind: "success" });
     } catch {
       onNotice({
-        message: "Failed to save session",
-        severity: "error",
+        message: "Session not saved. This device may be out of space.",
+        kind: "problem",
       });
     }
-  }, [session, onNotice]);
+  }, [stop, onNotice]);
+
+  const status = beatStatus(currentBpm, isStable).label;
+  const isSteady = status === "Steady";
 
   return (
-    <Box
-      sx={{
-        display: "flex",
-        flexDirection: "column",
-        height: "100%",
-        overflow: "auto",
-        pb: 2,
-      }}
-    >
-      <BpmDisplay
-        isActive={session.isActive}
-        bpm={session.currentBpm}
-        targetBpm={targetBpm}
-        isStable={session.isStable}
-        audioLevel={session.audioLevel}
-      />
+    <div className={styles.live}>
+      {isActive ? (
+        <p className={styles.tempo}>
+          <PosterWord isOutlined={!isSteady}>
+            {currentBpm === null ? "Play" : String(Math.round(currentBpm))}
+          </PosterWord>
+          {currentBpm !== null && <span className="visually-hidden">BPM</span>}
+        </p>
+      ) : (
+        <button type="button" className={styles.start} onClick={handleStart} disabled={isStarting}>
+          <PosterWord isOutlined={isStarting}>Start</PosterWord>
+        </button>
+      )}
 
-      <Box sx={{ px: 2, flex: 1 }}>
-        <RealtimeChart data={session.timeSeries} targetBpm={targetBpm} />
-      </Box>
+      <div className={isActive ? styles.line : styles.waiting}>
+        <p role="status">
+          {isActive && <span className={isSteady ? "visually-hidden" : undefined}>{status}</span>}
+          {isStarting && "Waiting for the microphone"}
+        </p>
+        {session.isRecordingAudio && <span className={styles.recording}>Recording</span>}
+      </div>
 
-      <Box sx={{ px: 2, mt: 2 }}>
-        <LiveControls
-          isActive={session.isActive}
-          isStarting={session.isStarting}
-          elapsed={session.elapsed}
-          isRecordingAudio={session.isRecordingAudio}
-          targetBpm={targetBpm}
-          onTargetBpmChange={setTargetBpm}
-          metronomeActive={metronomeActive}
-          metronomeBeat={metronomeBeat}
-          onMetronomeToggle={() => {
-            if (metronomeActive) {
-              stopMetronome();
-            } else if (targetBpm) {
-              startMetronome(targetBpm);
-            }
-          }}
-          metadata={session.metadata}
-          onMetadataChange={session.setMetadata}
-          onStart={handleStart}
-          onStop={handleStop}
-          pipSupported={pip.isSupported}
-          pipActive={pipActive}
-          onPipToggle={pip.toggle}
-        />
-      </Box>
-    </Box>
+      {isActive && (
+        <>
+          <div className={styles.history}>
+            <TempoHistory series={session.timeSeries} />
+          </div>
+          <div className={styles.foot}>
+            {pip.isSupported && (
+              <button type="button" className="poster-button" onClick={pip.toggle}>
+                {pipActive ? "Close window" : "Float BPM"}
+              </button>
+            )}
+            <button
+              type="button"
+              className={`poster-button poster-button-solid ${styles.stop}`}
+              onClick={handleStop}
+            >
+              Stop
+            </button>
+          </div>
+        </>
+      )}
+    </div>
   );
 }

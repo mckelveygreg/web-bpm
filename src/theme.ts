@@ -4,14 +4,14 @@ const theme = createTheme({
   palette: {
     mode: "dark",
     primary: {
-      main: "#863bff",
+      main: "#ffcdbd",
     },
     secondary: {
-      main: "#47bfff",
+      main: "#ffcdbd",
     },
     background: {
-      default: "#121212",
-      paper: "#1e1e1e",
+      default: "#560d1c",
+      paper: "#7d1a2d",
     },
   },
   typography: {

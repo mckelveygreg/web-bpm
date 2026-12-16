@@ -81,7 +81,7 @@ it("opens one microphone when Start Tuner is tapped twice", async () => {
 });
 
 it("shares a running session's microphone with the tuner, and closes it after both stop", async () => {
-  await press("Start Session");
+  await press("Start");
   await press("Tuner");
   await press("Start Tuner");
   expect(mic.getUserMedia).toHaveBeenCalledOnce();

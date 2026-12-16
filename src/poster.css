@@ -1,0 +1,74 @@
+/*
+ * The Poster style shared by every screen. Each screen and component keeps its
+ * own rules in a CSS module beside it.
+ */
+@font-face {
+  font-family: "League Gothic";
+  src: url("/fonts/league-gothic.woff2") format("woff2");
+  font-stretch: 75% 100%;
+  font-display: block;
+}
+
+:root {
+  --oxblood: #560d1c;
+  --oxblood-light: #7d1a2d;
+  --pink: #ffcdbd;
+  /* For the pulse and the target. Too dark to read as text on oxblood. */
+  --red: #d02c42;
+  --poster-font: "League Gothic", Impact, sans-serif;
+}
+
+body {
+  background: var(--oxblood);
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+
+.poster {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  max-width: 560px;
+  margin: 0 auto;
+  color: var(--pink);
+  font: 400 30px/1.2 var(--poster-font);
+  letter-spacing: 0.01em;
+}
+
+/* The screen between the words at the top and any notice at the bottom. */
+.poster-screen {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* A plain word to press. Add poster-button-solid for the main action. */
+.poster-button {
+  min-height: 48px;
+  padding: 0 14px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  cursor: pointer;
+}
+
+.poster-button:focus-visible {
+  outline: 3px solid currentColor;
+  outline-offset: -3px;
+}
+
+.poster-button-solid {
+  background: var(--pink);
+  color: var(--oxblood);
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

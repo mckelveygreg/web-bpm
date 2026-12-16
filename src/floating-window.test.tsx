@@ -20,7 +20,7 @@ beforeEach(async () => {
   secondsPlayed = 0;
   localStorage.setItem("targetBpm", "120");
   render(<App />);
-  await press("Start Session");
+  await press("Start");
   await bandPlays(10);
 });
 

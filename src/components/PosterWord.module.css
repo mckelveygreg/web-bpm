@@ -1,0 +1,25 @@
+.box {
+  display: block;
+  width: 100%;
+  container-type: inline-size;
+  text-align: center;
+}
+
+.word {
+  --cap-height: 0.72;
+  display: inline-block;
+  vertical-align: top;
+  white-space: nowrap;
+  font-size: min(100cqw / var(--width-in-ems, 2), 50svh / var(--cap-height));
+  line-height: var(--cap-height);
+  font-variant-numeric: tabular-nums;
+}
+
+.word[data-descends] {
+  padding-bottom: 0.14em;
+}
+
+.word[data-outlined] {
+  color: transparent;
+  -webkit-text-stroke: 0.015em var(--pink);
+}

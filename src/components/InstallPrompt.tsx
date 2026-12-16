@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Alert, Button, Snackbar } from "@mui/material";
 import IosShareIcon from "@mui/icons-material/IosShare";
+import { useCurrentSession } from "../session-context";
 import AddToHomeScreenIcon from "@mui/icons-material/AddToHomeScreen";
 
 interface BeforeInstallPromptEvent extends Event {
@@ -21,6 +22,7 @@ function isInStandaloneMode(): boolean {
 }
 
 export default function InstallPrompt() {
+  const { isActive } = useCurrentSession();
   const [deferredPrompt, setDeferredPrompt] =
     useState<BeforeInstallPromptEvent | null>(null);
   const [showIosPrompt, setShowIosPrompt] = useState(false);
@@ -51,6 +53,9 @@ export default function InstallPrompt() {
     await deferredPrompt.prompt();
     setDeferredPrompt(null);
   };
+
+  // It would cover Stop.
+  if (isActive) return null;
 
   // Android/Chrome native prompt
   if (deferredPrompt) {
