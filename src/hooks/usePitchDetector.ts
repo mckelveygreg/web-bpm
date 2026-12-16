@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { openMicrophone, type Microphone } from "../microphone";
 import { createTuner, READINGS_PER_SECOND, type TunerReading } from "../utils/tuner";
 
 /** Share of the old level kept at each reading, so it depends on the reading rate. */
@@ -10,28 +11,17 @@ export function usePitchDetector() {
   const [isActive, setIsActive] = useState(false);
 
   const audioContextRef = useRef<AudioContext | null>(null);
-  const analyserRef = useRef<AnalyserNode | null>(null);
-  const sourceRef = useRef<MediaStreamAudioSourceNode | null>(null);
-  const streamRef = useRef<MediaStream | null>(null);
+  const microphoneRef = useRef<Microphone | null>(null);
   const timerRef = useRef(0);
 
   const disconnect = useCallback(async () => {
     window.clearInterval(timerRef.current);
 
-    sourceRef.current?.disconnect();
-    sourceRef.current = null;
-    analyserRef.current?.disconnect();
-    analyserRef.current = null;
-
-    if (streamRef.current) {
-      for (const track of streamRef.current.getTracks()) {
-        track.stop();
-      }
-      streamRef.current = null;
-    }
-
-    await audioContextRef.current?.close();
+    microphoneRef.current?.close();
+    microphoneRef.current = null;
+    const ctx = audioContextRef.current;
     audioContextRef.current = null;
+    await ctx?.close();
   }, []);
 
   useEffect(() => {
@@ -56,45 +46,46 @@ export function usePitchDetector() {
   }, [isActive]);
 
   const start = useCallback(async () => {
-    if (!audioContextRef.current) {
-      audioContextRef.current = new AudioContext();
-    }
-    const ctx = audioContextRef.current;
+    if (microphoneRef.current) return;
+    const microphone = openMicrophone();
+    microphoneRef.current = microphone;
 
-    if (ctx.state === "suspended") {
+    try {
+      const ctx = new AudioContext();
+      audioContextRef.current = ctx;
+      const stream = await microphone.stream;
       await ctx.resume();
+      if (microphoneRef.current !== microphone) return;
+
+      const analyser = ctx.createAnalyser();
+      analyser.fftSize = 8192;
+      ctx.createMediaStreamSource(stream).connect(analyser);
+
+      const samples = new Float32Array(analyser.fftSize);
+      const tuner = createTuner(analyser.fftSize, ctx.sampleRate);
+      let smoothedLevel = 0;
+
+      timerRef.current = window.setInterval(() => {
+        if (document.hidden) return;
+        analyser.getFloatTimeDomainData(samples);
+
+        let sum = 0;
+        for (const sample of samples) sum += sample * sample;
+        const scaled = Math.min(1, Math.sqrt(sum / samples.length) * 2);
+        smoothedLevel =
+          LEVEL_SMOOTHING * smoothedLevel + (1 - LEVEL_SMOOTHING) * scaled;
+        setAudioLevel(smoothedLevel);
+
+        setReading(tuner.read(samples));
+      }, 1000 / READINGS_PER_SECOND);
+      setIsActive(true);
+    } catch (err) {
+      // Leaving the page closes the microphone, which isn't a failure to report.
+      if (microphoneRef.current !== microphone) return;
+      await disconnect();
+      throw err;
     }
-
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-    streamRef.current = stream;
-
-    const source = ctx.createMediaStreamSource(stream);
-    sourceRef.current = source;
-
-    const analyser = ctx.createAnalyser();
-    analyser.fftSize = 8192;
-    analyserRef.current = analyser;
-    source.connect(analyser);
-
-    const samples = new Float32Array(analyser.fftSize);
-    const tuner = createTuner(analyser.fftSize, ctx.sampleRate);
-    let smoothedLevel = 0;
-
-    timerRef.current = window.setInterval(() => {
-      if (document.hidden) return;
-      analyser.getFloatTimeDomainData(samples);
-
-      let sum = 0;
-      for (const sample of samples) sum += sample * sample;
-      const scaled = Math.min(1, Math.sqrt(sum / samples.length) * 2);
-      smoothedLevel =
-        LEVEL_SMOOTHING * smoothedLevel + (1 - LEVEL_SMOOTHING) * scaled;
-      setAudioLevel(smoothedLevel);
-
-      setReading(tuner.read(samples));
-    }, 1000 / READINGS_PER_SECOND);
-    setIsActive(true);
-  }, []);
+  }, [disconnect]);
 
   const stop = useCallback(async () => {
     await disconnect();
