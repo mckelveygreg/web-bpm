@@ -103,10 +103,11 @@ export function useTempoAnalyzer() {
   );
 
   const stop = useCallback(async () => {
-    await disconnect();
     setIsActive(false);
     setAudioLevel(0);
     setReading(NO_READING);
+    // Last, because a new start can begin while this is still closing.
+    await disconnect();
   }, [disconnect]);
 
   useEffect(() => {

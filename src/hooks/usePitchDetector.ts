@@ -88,10 +88,11 @@ export function usePitchDetector() {
   }, [disconnect]);
 
   const stop = useCallback(async () => {
-    await disconnect();
     setIsActive(false);
     setReading(null);
     setAudioLevel(0);
+    // Last, because a new start can begin while this is still closing.
+    await disconnect();
   }, [disconnect]);
 
   return {

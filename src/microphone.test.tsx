@@ -103,3 +103,30 @@ it("lets you try again after refusing the microphone", async () => {
 
   expect(screen.getByRole("button", { name: "Stop" })).toBeTruthy();
 });
+
+it("asks once when you leave and come back with the permission prompt still open", async () => {
+  const prompt = await holdPrompt();
+  await press("Tuner");
+  await press("Start Tuner");
+  await press("Sessions");
+  await press("Tuner");
+  await press("Start Tuner");
+  await prompt.allow();
+
+  expect(mic.getUserMedia).toHaveBeenCalledOnce();
+  expect(prompt.stream.active).toBe(true);
+  expect(screen.getByRole("button", { name: "Stop" })).toBeTruthy();
+});
+
+it("still shows Stop when the tuner restarts before its last stop has finished", async () => {
+  vi.spyOn(AudioContext.prototype, "close").mockImplementation(
+    () => new Promise((resolve) => setTimeout(resolve, 500)),
+  );
+  await press("Tuner");
+  await press("Start Tuner");
+  await press("Stop");
+  await press("Start Tuner");
+  await act(() => vi.advanceTimersByTimeAsync(1000));
+
+  expect(screen.getByRole("button", { name: "Stop" })).toBeTruthy();
+});

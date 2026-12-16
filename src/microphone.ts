@@ -19,17 +19,26 @@ interface SharedMicrophone {
 
 let current: SharedMicrophone | null = null;
 
+function turnOff(microphone: SharedMicrophone) {
+  if (current === microphone) current = null;
+  microphone.stream?.getTracks().forEach((track) => track.stop());
+}
+
 function askForMicrophone(): SharedMicrophone {
-  const opened: SharedMicrophone = {
+  const asked: SharedMicrophone = {
     request: navigator.mediaDevices.getUserMedia({ audio: FOR_MUSIC }),
     stream: null,
     users: 0,
   };
-  opened.request.then(
-    (stream) => (opened.stream = stream),
-    () => {},
+  asked.request.then(
+    (stream) => {
+      asked.stream = stream;
+      // Everyone left while the permission prompt was open.
+      if (asked.users === 0) turnOff(asked);
+    },
+    () => turnOff(asked),
   );
-  return opened;
+  return asked;
 }
 
 /**
@@ -51,12 +60,9 @@ export function openMicrophone(): Microphone {
     close() {
       if (closed) return;
       closed = true;
-      if (--opened.users > 0) return;
-      if (current === opened) current = null;
-      opened.request.then(
-        (stream) => stream.getTracks().forEach((track) => track.stop()),
-        () => {},
-      );
+      opened.users--;
+      // A prompt still open stays joinable, so coming back doesn't ask twice.
+      if (opened.users === 0 && opened.stream) turnOff(opened);
     },
   };
 }
