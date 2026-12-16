@@ -19,8 +19,14 @@ interface LivePageProps {
 
 export default function LivePage({ onNotice }: LivePageProps) {
   const session = useCurrentSession();
-  const metronome = useMetronome();
-  const pip = usePictureInPicture();
+  const {
+    isPlaying: metronomeActive,
+    beat: metronomeBeat,
+    start: startMetronome,
+    stop: stopMetronome,
+    setBpm: setMetronomeBpm,
+  } = useMetronome();
+  const { update: updatePip, isActive: pipActive, ...pip } = usePictureInPicture();
 
   const [targetBpm, setTargetBpmLocal] = useState<number | null>(() => {
     const stored = localStorage.getItem("targetBpm");
@@ -30,13 +36,13 @@ export default function LivePage({ onNotice }: LivePageProps) {
   const { isActive, currentBpm, isStable, audioLevel, setListensWhenHidden } = session;
   // These change with every piece of audio, so the window can tell when audio stops.
   useEffect(() => {
-    pip.update({ isSessionActive: isActive, bpm: currentBpm, targetBpm, isStable, audioLevel });
-  }, [pip.update, isActive, currentBpm, targetBpm, isStable, audioLevel]);
+    updatePip({ isSessionActive: isActive, bpm: currentBpm, targetBpm, isStable, audioLevel });
+  }, [updatePip, isActive, currentBpm, targetBpm, isStable, audioLevel]);
 
   useEffect(() => {
-    setListensWhenHidden(pip.isActive);
+    setListensWhenHidden(pipActive);
     return () => setListensWhenHidden(false);
-  }, [setListensWhenHidden, pip.isActive]);
+  }, [setListensWhenHidden, pipActive]);
 
   const setTargetBpm = useCallback(
     (bpm: number | null) => {
@@ -46,18 +52,18 @@ export default function LivePage({ onNotice }: LivePageProps) {
       } else {
         localStorage.removeItem("targetBpm");
       }
-      if (bpm && metronome.isPlaying) {
-        metronome.setBpm(bpm);
+      if (bpm && metronomeActive) {
+        setMetronomeBpm(bpm);
       }
     },
-    [metronome.isPlaying, metronome.setBpm],
+    [metronomeActive, setMetronomeBpm],
   );
 
   const handleStart = useCallback(
     async (recordAudio: boolean) => {
       if (targetBpm === null) return;
       // The microphone would track the metronome instead of the band.
-      metronome.stop();
+      stopMetronome();
       try {
         await session.start(recordAudio, targetBpm);
       } catch (err) {
@@ -70,7 +76,7 @@ export default function LivePage({ onNotice }: LivePageProps) {
         });
       }
     },
-    [session, targetBpm, metronome.stop, onNotice],
+    [session, targetBpm, stopMetronome, onNotice],
   );
 
   const handleStop = useCallback(async () => {
@@ -118,13 +124,13 @@ export default function LivePage({ onNotice }: LivePageProps) {
           isRecordingAudio={session.isRecordingAudio}
           targetBpm={targetBpm}
           onTargetBpmChange={setTargetBpm}
-          metronomeActive={metronome.isPlaying}
-          metronomeBeat={metronome.beat}
+          metronomeActive={metronomeActive}
+          metronomeBeat={metronomeBeat}
           onMetronomeToggle={() => {
-            if (metronome.isPlaying) {
-              metronome.stop();
+            if (metronomeActive) {
+              stopMetronome();
             } else if (targetBpm) {
-              metronome.start(targetBpm);
+              startMetronome(targetBpm);
             }
           }}
           metadata={session.metadata}
@@ -132,7 +138,7 @@ export default function LivePage({ onNotice }: LivePageProps) {
           onStart={handleStart}
           onStop={handleStop}
           pipSupported={pip.isSupported}
-          pipActive={pip.isActive}
+          pipActive={pipActive}
           onPipToggle={pip.toggle}
         />
       </Box>

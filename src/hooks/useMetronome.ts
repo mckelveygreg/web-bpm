@@ -15,6 +15,19 @@ export function useMetronome() {
     intervalRef.current = 60 / bpm;
   }, []);
 
+  const stop = useCallback(() => {
+    if (timerRef.current) {
+      clearInterval(timerRef.current);
+      timerRef.current = null;
+    }
+    if (audioCtxRef.current) {
+      void audioCtxRef.current.close();
+      audioCtxRef.current = null;
+    }
+    setIsPlaying(false);
+    setBeat(0);
+  }, []);
+
   const start = useCallback((bpm: number) => {
     stop();
 
@@ -50,20 +63,7 @@ export function useMetronome() {
     }, LOOKAHEAD_MS);
 
     setIsPlaying(true);
-  }, []);
-
-  const stop = useCallback(() => {
-    if (timerRef.current) {
-      clearInterval(timerRef.current);
-      timerRef.current = null;
-    }
-    if (audioCtxRef.current) {
-      void audioCtxRef.current.close();
-      audioCtxRef.current = null;
-    }
-    setIsPlaying(false);
-    setBeat(0);
-  }, []);
+  }, [stop]);
 
   useEffect(() => stop, [stop]);
 

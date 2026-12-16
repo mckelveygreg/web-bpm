@@ -33,3 +33,7 @@ scripts/.venv/
 
 # Local test recordings (private, never commit)
 /recordings/
+
+# Browser test output
+/test-results/
+/playwright-report/

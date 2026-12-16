@@ -1,9 +1,9 @@
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { listen } from "../support/listen";
-import { loadRecordings } from "./recordings";
+import { findRecordings, loadRecordings } from "./recordings";
 
-const recordings = loadRecordings(resolve(import.meta.dirname, "../../recordings"));
+const recordings = loadRecordings(findRecordings(resolve(import.meta.dirname, "../..")));
 
 /** Nobody sets the target exactly right, so score a few misses too. */
 const TARGET_OFFSETS = [-0.1, -0.05, 0, 0.05, 0.1];

@@ -32,6 +32,8 @@ export interface UseSessionReturn {
 export function useSession(): UseSessionReturn {
   const bpm = useTempoAnalyzer();
   const recorder = useAudioRecorder();
+  const { start: startAnalyzer } = bpm;
+  const { startRecording } = recorder;
 
   const [isStarting, setIsStarting] = useState(false);
   const [elapsed, setElapsed] = useState(0);
@@ -78,10 +80,10 @@ export function useSession(): UseSessionReturn {
       setElapsed(0);
 
       setIsStarting(true);
-      const stream = await bpm.start(targetBpm).finally(() => setIsStarting(false));
+      const stream = await startAnalyzer(targetBpm).finally(() => setIsStarting(false));
 
       if (recordAudio) {
-        recorder.startRecording(stream);
+        startRecording(stream);
       }
 
       timerRef.current = setInterval(() => {
@@ -97,7 +99,7 @@ export function useSession(): UseSessionReturn {
         }
       }
     },
-    [bpm.start, recorder.startRecording],
+    [startAnalyzer, startRecording],
   );
 
   const stop = useCallback(async (): Promise<Session> => {
