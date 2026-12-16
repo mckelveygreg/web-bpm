@@ -10,6 +10,7 @@ export class FakeAudioContext {
   closed = false;
   /** Output level at the moment the context closed. */
   levelAtClose: number | null = null;
+  private closedAt = Infinity;
   private readonly createdAt = Date.now();
 
   constructor() {
@@ -26,9 +27,15 @@ export class FakeAudioContext {
     return Math.max(
       0,
       ...this.oscillators
-        .filter((osc) => osc.stopTime > this.currentTime)
+        .filter((osc) => osc.startTime <= this.currentTime && osc.stopTime > this.currentTime)
         .map((osc) => osc.output?.gain.value ?? 0),
     );
+  }
+
+  /** How many sounds have begun so far. */
+  get soundsPlayed() {
+    const until = Math.min(this.currentTime, this.closedAt);
+    return this.oscillators.filter((osc) => osc.startTime <= until).length;
   }
 
   /** What the speaker puts out at a moment on the `Date.now()` clock, in seconds. */
@@ -52,6 +59,7 @@ export class FakeAudioContext {
   async close() {
     this.levelAtClose = this.level;
     this.closed = true;
+    this.closedAt = this.currentTime;
   }
 }
 
@@ -69,8 +77,8 @@ class FakeOscillator {
     this.output = gain;
     return gain;
   }
-  start() {
-    this.startTime = this.ctx.currentTime;
+  start(time = this.ctx.currentTime) {
+    this.startTime = time;
   }
   stop(time: number) {
     this.stopTime = time;

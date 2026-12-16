@@ -24,7 +24,9 @@ body {
   touch-action: manipulation;
 }
 
+/* Isolated, so the pulse can sit behind the screen and above the page. */
 .poster {
+  isolation: isolate;
   display: flex;
   flex-direction: column;
   height: 100%;

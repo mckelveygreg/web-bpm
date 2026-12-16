@@ -2,10 +2,12 @@ import { useCallback, useEffect, useState } from "react";
 import { beatStatus } from "../beat-status";
 import type { NoticeContent } from "../components/Notice";
 import PosterWord from "../components/PosterWord";
+import Pulse from "../components/Pulse";
 import TargetPicker from "../components/TargetPicker";
 import TempoHistory from "../components/TempoHistory";
 import { driftFrom, driftInWords } from "../drift";
 import { formatClock } from "../format-clock";
+import { useMetronome } from "../hooks/useMetronome";
 import { usePictureInPicture } from "../hooks/usePictureInPicture";
 import { microphoneProblem } from "../microphone-problem";
 import { useCurrentSession } from "../session-context";
@@ -60,9 +62,15 @@ export default function LivePage({ onNotice }: LivePageProps) {
   const status = beatStatus(currentBpm, isStable).label;
   const isSteady = status === "Steady";
   const drift = isSteady ? driftFrom(currentBpm, targetBpm) : null;
+  const metronome = useMetronome({
+    targetBpm,
+    isListening: isActive || isStarting,
+    isSteady: isActive && isSteady,
+  });
 
   return (
     <div className={styles.live}>
+      <Pulse bpm={metronome.isPulsing ? targetBpm : null} speaker={metronome.speaker} />
       {isPickingTarget ? (
         <TargetPicker />
       ) : (
@@ -105,6 +113,27 @@ export default function LivePage({ onNotice }: LivePageProps) {
         >
           {isPickingTarget ? "Done" : targetBpm === null ? "Set a target" : `Target ${targetBpm}`}
         </button>
+        {/* During a session there is only room for this beside the target. */}
+        {targetBpm !== null && (isPickingTarget || !isActive) && (
+          <button
+            type="button"
+            className={`poster-button ${metronome.isPulsing ? "poster-button-solid" : ""}`}
+            aria-pressed={metronome.isPulsing}
+            onClick={metronome.togglePulse}
+          >
+            Pulse
+          </button>
+        )}
+        {metronome.canClick && (
+          <button
+            type="button"
+            className={`poster-button ${metronome.speaker ? "poster-button-solid" : ""}`}
+            aria-pressed={metronome.speaker !== null}
+            onClick={metronome.toggleClicks}
+          >
+            Clicks
+          </button>
+        )}
         {isPickingTarget && targetBpm !== null && (
           <button
             type="button"

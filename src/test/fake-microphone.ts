@@ -137,6 +137,10 @@ export function installFakeMicrophone(sampleRate: number) {
     },
     /** Whether anything would hear the room right now. */
     isListening: () => taps.some(({ stream, ctx }) => isLive(stream) && ctx.state === "running"),
+    /** How many sounds the app has played so far. */
+    soundsPlayed: () => speakers.reduce((sum, speaker) => sum + speaker.soundsPlayed, 0),
+    /** Whether the app is making a sound right now. */
+    isSounding: () => speakers.some((speaker) => speaker.level > 0),
     /** The room makes this sound: everything still listening hears it. */
     play(samples: Float32Array) {
       for (const { stream, ctx, tap } of taps) {
