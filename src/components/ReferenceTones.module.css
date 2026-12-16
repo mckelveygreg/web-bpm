@@ -1,0 +1,17 @@
+.tones {
+  padding: 10px 6px;
+}
+
+.title {
+  padding: 0 14px;
+  font: inherit;
+}
+
+.row {
+  display: flex;
+}
+
+.row > button {
+  flex: 1;
+  padding: 0;
+}

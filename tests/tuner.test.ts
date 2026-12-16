@@ -39,6 +39,32 @@ describe("tuner", () => {
     expect(Math.abs(last.frequency - hz)).toBeLessThanOrEqual(0.5);
   });
 
+  it.each([
+    [0, true],
+    [4, true],
+    [-4, true],
+    [10, false],
+    [-10, false],
+  ])("calls a note %d cents out in tune: %s", (cents, isInTune) => {
+    expect(hear(play(440 * 2 ** (cents / 1200))).at(-1)).toMatchObject({ isInTune });
+  });
+
+  it("does not flicker for a note held at the edge of in tune", () => {
+    // Wavers between 4 and 7 cents sharp, once a second.
+    let phase = 0;
+    const audio = Float32Array.from({ length: SAMPLE_RATE * 5 }, (_, i) => {
+      const cents = 5.5 + 1.5 * Math.sin((2 * Math.PI * i) / SAMPLE_RATE);
+      phase += (2 * Math.PI * 440 * 2 ** (cents / 1200)) / SAMPLE_RATE;
+      return 0.3 * Math.sin(phase);
+    });
+
+    const states = hear(audio)
+      .filter((r) => r !== null)
+      .map((r) => r.isInTune);
+
+    expect(states.filter((state, i) => i > 0 && state !== states[i - 1]).length).toBeLessThanOrEqual(1);
+  });
+
   it("keeps one name for a held note halfway between two", () => {
     const readings = hear(play(440 * 2 ** (0.5 / 12), 3, 0.02)).filter((r) => r !== null);
 

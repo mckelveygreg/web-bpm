@@ -31,6 +31,23 @@ export async function playBand(page: Page, bpm: number) {
   }, bpm);
 }
 
+/** Swaps the microphone for one held note, and keeps every track it hands out. */
+export async function holdNote(page: Page, hz: number) {
+  await page.addInitScript((hz) => {
+    window.openedMicrophones = [];
+    navigator.mediaDevices.getUserMedia = async () => {
+      const ctx = new AudioContext();
+      const note = ctx.createOscillator();
+      note.frequency.value = hz;
+      const microphone = ctx.createMediaStreamDestination();
+      note.connect(microphone);
+      note.start();
+      window.openedMicrophones.push(...microphone.stream.getTracks());
+      return microphone.stream;
+    };
+  }, hz);
+}
+
 export function microphoneStates(page: Page): Promise<MediaStreamTrackState[]> {
   return page.evaluate(() => window.openedMicrophones.map((track) => track.readyState));
 }

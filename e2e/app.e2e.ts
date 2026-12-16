@@ -1,6 +1,6 @@
 /// <reference lib="dom" />
 import { expect, test } from "@playwright/test";
-import { microphoneStates, playBand } from "./generated-band";
+import { holdNote, microphoneStates, playBand } from "./generated-band";
 
 test("a session survives visits to the other screens, and saves", async ({ page }) => {
   await playBand(page, 117);
@@ -103,6 +103,27 @@ test("a target set by dragging mid-session shows the drift, and is remembered", 
   await page.reload();
   await expect(page.getByRole("button", { name: /^Target 12[12]$/ })).toBeVisible();
 });
+
+for (const size of [
+  { width: 390, height: 844 },
+  { width: 360, height: 600 },
+]) {
+  test(`the tuner listens on opening and fits a ${size.width} by ${size.height} screen`, async ({ page }) => {
+    await page.setViewportSize(size);
+    await holdNote(page, 372.5); // F sharp, 12 cents sharp
+    await page.goto("./");
+    await page.getByRole("button", { name: "Tuner" }).click();
+
+    await expect(page.getByText("12 cents sharp")).toBeInViewport({ ratio: 1 });
+    for (const name of ["C", "B", "Flat", "Natural", "Sharp"]) {
+      await expect(page.getByRole("button", { name, exact: true })).toBeInViewport({ ratio: 1 });
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(size.width);
+
+    await page.getByRole("button", { name: "Live" }).click();
+    expect(await microphoneStates(page)).toEqual(["ended"]);
+  });
+}
 
 test("the app opens without a connection after the first visit", async ({ page, context }) => {
   await page.goto("./");

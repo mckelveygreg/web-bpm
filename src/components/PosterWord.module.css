@@ -6,11 +6,12 @@
 }
 
 .word {
+  position: relative;
   --cap-height: 0.72;
   display: inline-block;
   vertical-align: top;
   white-space: nowrap;
-  font-size: min(100cqw / var(--width-in-ems, 2), var(--word-height, 50svh) / var(--cap-height));
+  font-size: min(100cqw / var(--width-in-ems, 2), var(--tallest, 50svh) / var(--cap-height));
   line-height: var(--cap-height);
   font-variant-numeric: tabular-nums;
 }
@@ -22,4 +23,17 @@
 .word[data-outlined] {
   color: transparent;
   -webkit-text-stroke: 0.015em var(--pink);
+}
+
+.accidental {
+  height: 0.52em;
+  margin-left: 0.04em;
+  vertical-align: 0.2em;
+  overflow: visible;
+  fill: currentColor;
+}
+
+.word[data-outlined] .accidental {
+  stroke: var(--pink);
+  stroke-width: 1.5;
 }

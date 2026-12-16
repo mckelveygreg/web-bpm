@@ -4,7 +4,7 @@ import type { NoticeContent } from "../components/Notice";
 import PosterWord from "../components/PosterWord";
 import TargetPicker from "../components/TargetPicker";
 import TempoHistory from "../components/TempoHistory";
-import { driftFrom } from "../drift";
+import { driftFrom, driftInWords } from "../drift";
 import { formatClock } from "../format-clock";
 import { usePictureInPicture } from "../hooks/usePictureInPicture";
 import { microphoneProblem } from "../microphone-problem";
@@ -83,7 +83,7 @@ export default function LivePage({ onNotice }: LivePageProps) {
           <div className={isActive ? styles.line : styles.waiting}>
             <p role="status">
               {isActive && <span className={isSteady ? "visually-hidden" : undefined}>{status}</span>}{" "}
-              {drift && <span>{drift.words}</span>}
+              {drift && <span>{driftInWords(drift)}</span>}
               {isStarting && "Waiting for the microphone"}
             </p>
             {session.isRecordingAudio && <span className={styles.recording}>Recording</span>}

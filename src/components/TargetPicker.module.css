@@ -1,5 +1,5 @@
 .dial {
-  --word-height: 38svh;
+  --tallest: 38svh;
   display: flex;
   flex: 1;
   align-items: center;

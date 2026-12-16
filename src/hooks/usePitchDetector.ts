@@ -1,108 +1,109 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { openMicrophone, type Microphone } from "../microphone";
+import { microphoneProblem } from "../microphone-problem";
 import { createTuner, READINGS_PER_SECOND, type TunerReading } from "../utils/tuner";
 
-/** Share of the old level kept at each reading, so it depends on the reading rate. */
-const LEVEL_SMOOTHING = 0.5;
+/**
+ * Readings missed after a pause: time for the app's own tone to fade, cross the
+ * speaker and microphone, and leave the window of sound being read.
+ */
+const MISSED_AFTER_PAUSE = READINGS_PER_SECOND / 2;
 
-export function usePitchDetector() {
+type Detector =
+  | { state: "opening" | "listening"; problem: null }
+  | { state: "failed"; problem: string };
+
+/**
+ * Listens for as long as the component is mounted. While paused it keeps the
+ * microphone but reads nothing.
+ */
+export function usePitchDetector(isPaused: boolean) {
+  const [detector, setDetector] = useState<Detector>({ state: "opening", problem: null });
   const [reading, setReading] = useState<TunerReading | null>(null);
-  const [audioLevel, setAudioLevel] = useState(0);
-  const [isActive, setIsActive] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
-  const audioContextRef = useRef<AudioContext | null>(null);
-  const microphoneRef = useRef<Microphone | null>(null);
-  const timerRef = useRef(0);
-
-  const disconnect = useCallback(async () => {
-    window.clearInterval(timerRef.current);
-
-    microphoneRef.current?.close();
-    microphoneRef.current = null;
-    const ctx = audioContextRef.current;
-    audioContextRef.current = null;
-    await ctx?.close();
-  }, []);
-
+  const isPausedRef = useRef(isPaused);
   useEffect(() => {
-    return () => {
-      void disconnect();
-    };
-  }, [disconnect]);
+    isPausedRef.current = isPaused;
+  }, [isPaused]);
 
-  // Suspend/resume when app is backgrounded
+  // Everything opened belongs to one run of this effect, so a slow start can't touch a later one.
   useEffect(() => {
-    const handler = () => {
-      const ctx = audioContextRef.current;
-      if (!ctx || !isActive) return;
-      if (document.hidden) {
-        void ctx.suspend();
-      } else {
-        void ctx.resume();
-      }
+    let isClosed = false;
+    let microphone: Microphone | undefined;
+    let ctx: AudioContext | undefined;
+    let timer = 0;
+
+    const followVisibility = () => {
+      if (document.hidden) void ctx?.suspend();
+      else void ctx?.resume();
     };
-    document.addEventListener("visibilitychange", handler);
-    return () => document.removeEventListener("visibilitychange", handler);
-  }, [isActive]);
 
-  const start = useCallback(async () => {
-    if (microphoneRef.current) return;
-    const microphone = openMicrophone();
-    microphoneRef.current = microphone;
+    const close = () => {
+      if (isClosed) return;
+      isClosed = true;
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", followVisibility);
+      microphone?.close();
+      void ctx?.close();
+    };
 
-    try {
-      const ctx = new AudioContext();
-      audioContextRef.current = ctx;
+    const fail = (error: unknown) => {
+      // Leaving closes the microphone, which isn't a failure to report.
+      if (isClosed) return;
+      close();
+      setReading(null);
+      setDetector({ state: "failed", problem: microphoneProblem(error) });
+    };
+
+    const listen = async () => {
+      microphone = openMicrophone();
+      ctx = new AudioContext();
       const stream = await microphone.stream;
       await ctx.resume();
-      if (microphoneRef.current !== microphone) return;
+      if (isClosed) return;
 
       const analyser = ctx.createAnalyser();
       analyser.fftSize = 8192;
       ctx.createMediaStreamSource(stream).connect(analyser);
 
       const samples = new Float32Array(analyser.fftSize);
-      const tuner = createTuner(analyser.fftSize, ctx.sampleRate);
-      let smoothedLevel = 0;
+      const { sampleRate } = ctx;
+      let tuner = createTuner(analyser.fftSize, sampleRate);
+      let toMiss = 0;
 
-      timerRef.current = window.setInterval(() => {
+      timer = window.setInterval(() => {
+        if (!stream.active) {
+          fail(new Error("The microphone stopped. Check that it is connected, then try again."));
+          return;
+        }
         if (document.hidden) return;
+        if (isPausedRef.current) {
+          toMiss = MISSED_AFTER_PAUSE;
+          setReading(null);
+          return;
+        }
+        if (toMiss > 0) {
+          toMiss--;
+          // A new one, because the old one still remembers the note from before.
+          if (toMiss === 0) tuner = createTuner(analyser.fftSize, sampleRate);
+          return;
+        }
         analyser.getFloatTimeDomainData(samples);
-
-        let sum = 0;
-        for (const sample of samples) sum += sample * sample;
-        const scaled = Math.min(1, Math.sqrt(sum / samples.length) * 2);
-        smoothedLevel =
-          LEVEL_SMOOTHING * smoothedLevel + (1 - LEVEL_SMOOTHING) * scaled;
-        setAudioLevel(smoothedLevel);
-
         setReading(tuner.read(samples));
       }, 1000 / READINGS_PER_SECOND);
-      setIsActive(true);
-    } catch (err) {
-      // Leaving the page closes the microphone, which isn't a failure to report.
-      if (microphoneRef.current !== microphone) return;
-      await disconnect();
-      throw err;
-    }
-  }, [disconnect]);
+      document.addEventListener("visibilitychange", followVisibility);
+      setDetector({ state: "listening", problem: null });
+    };
 
-  const stop = useCallback(async () => {
-    setIsActive(false);
-    setReading(null);
-    setAudioLevel(0);
-    // Last, because a new start can begin while this is still closing.
-    await disconnect();
-  }, [disconnect]);
+    listen().catch(fail);
+    return close;
+  }, [attempt]);
 
-  return {
-    note: reading?.note ?? null,
-    octave: reading?.octave ?? null,
-    frequency: reading?.frequency ?? null,
-    cents: reading?.cents ?? 0,
-    audioLevel,
-    isActive,
-    start,
-    stop,
-  };
+  const retry = useCallback(() => {
+    setDetector({ state: "opening", problem: null });
+    setAttempt((n) => n + 1);
+  }, []);
+
+  return { ...detector, reading: isPaused ? null : reading, retry };
 }

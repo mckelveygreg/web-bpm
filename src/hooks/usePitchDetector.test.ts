@@ -35,22 +35,21 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-test("reads the note at a steady rate of at least 10 a second until stopped", async () => {
-  const { result } = renderHook(() => usePitchDetector());
-  await act(() => result.current.start());
-  act(() => vi.advanceTimersByTime(2000));
+test("reads the note at a steady rate of at least 10 a second until left", async () => {
+  const { result, unmount } = renderHook(() => usePitchDetector(false));
+  await act(() => vi.advanceTimersByTimeAsync(2000));
 
-  expect(result.current).toMatchObject({ note: "A", octave: 4 });
-  expect(result.current.frequency).toBeCloseTo(440, 1);
-  expect(result.current.cents).toBeCloseTo(0);
+  const { reading } = result.current;
+  expect(reading).toMatchObject({ note: "A", octave: 4 });
+  expect(reading!.frequency).toBeCloseTo(440, 1);
+  expect(reading!.cents).toBeCloseTo(0);
   expect(readAt.length).toBeGreaterThanOrEqual(20);
   const gaps = readAt.slice(1).map((at, i) => at - readAt[i]!);
   expect(new Set(gaps).size).toBe(1);
 
-  await act(() => result.current.stop());
+  unmount();
   const reads = readAt.length;
   vi.advanceTimersByTime(1000);
 
   expect(readAt).toHaveLength(reads);
-  expect(result.current.note).toBeNull();
 });
