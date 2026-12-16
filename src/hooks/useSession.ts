@@ -32,8 +32,8 @@ export interface UseSessionReturn {
 export function useSession(): UseSessionReturn {
   const bpm = useTempoAnalyzer();
   const recorder = useAudioRecorder();
-  const { start: startAnalyzer } = bpm;
-  const { startRecording } = recorder;
+  const { start: startAnalyzer, stop: stopAnalyzer, getTimeSeries } = bpm;
+  const { startRecording, stopRecording } = recorder;
 
   const [isStarting, setIsStarting] = useState(false);
   const [elapsed, setElapsed] = useState(0);
@@ -50,17 +50,11 @@ export function useSession(): UseSessionReturn {
   const recordAudioRef = useRef(false);
   const wakeLockRef = useRef<WakeLockSentinel | null>(null);
   const metadataRef = useRef(metadata);
-  metadataRef.current = metadata;
+  useEffect(() => {
+    metadataRef.current = metadata;
+  }, [metadata]);
 
   const targetBpmRef = useRef<number | null>(null);
-
-  // Keep stable refs so stop() always sees latest function versions
-  const bpmStopRef = useRef(bpm.stop);
-  bpmStopRef.current = bpm.stop;
-  const bpmGetTimeSeriesRef = useRef(bpm.getTimeSeries);
-  bpmGetTimeSeriesRef.current = bpm.getTimeSeries;
-  const recorderStopRef = useRef(recorder.stopRecording);
-  recorderStopRef.current = recorder.stopRecording;
 
   useEffect(() => {
     return () => {
@@ -117,11 +111,11 @@ export function useSession(): UseSessionReturn {
     // the stream). MediaRecorder needs the stream alive to flush final data.
     let audioBlob: Blob | undefined;
     if (recordAudioRef.current) {
-      const blob = await recorderStopRef.current();
+      const blob = await stopRecording();
       audioBlob = blob ?? undefined;
     }
 
-    await bpmStopRef.current();
+    await stopAnalyzer();
 
     // Release wake lock
     if (wakeLockRef.current) {
@@ -140,14 +134,14 @@ export function useSession(): UseSessionReturn {
       notes: md.notes,
       createdAt: new Date(startTimeRef.current),
       duration,
-      bpmTimeSeries: bpmGetTimeSeriesRef.current(),
+      bpmTimeSeries: getTimeSeries(),
       targetBpm: targetBpmRef.current,
       audioBlob,
     };
 
     await saveSession(session);
     return session;
-  }, []);
+  }, [stopAnalyzer, getTimeSeries, stopRecording]);
 
   return {
     currentBpm: bpm.currentBpm,

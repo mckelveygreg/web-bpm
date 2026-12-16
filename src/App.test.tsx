@@ -81,6 +81,29 @@ it("saves the whole session after visits to every other tab", async () => {
   expect(saved.bpmTimeSeries.at(-1)!.bpm).toBeCloseTo(117, 0);
 });
 
+it("saves the details typed before Start and while the microphone permission is pending", async () => {
+  let allow = () => {};
+  const stream = await mic.getUserMedia();
+  mic.getUserMedia.mockReset().mockReturnValueOnce(
+    new Promise((resolve) => {
+      allow = () => resolve(stream);
+    }),
+  );
+  const type = (label: string, value: string) =>
+    fireEvent.change(screen.getByLabelText(label), { target: { value } });
+
+  type("Session name", "Friday practice");
+  await press("Start Session");
+  type("Venue", "The barn");
+  await act(async () => allow());
+  await press("Stop");
+
+  expect(vi.mocked(saveSession).mock.calls[0]![0]).toMatchObject({
+    name: "Friday practice",
+    venue: "The barn",
+  });
+});
+
 it("says on the other tabs that a session is running", async () => {
   const runningNotice = () => screen.queryByRole("button", { name: "Live · running" });
 
