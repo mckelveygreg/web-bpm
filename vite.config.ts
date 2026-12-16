@@ -50,6 +50,10 @@ export default defineConfig({
         ],
       },
       workbox: {
+        // autoUpdate only sets these itself when it also registers the worker.
+        // Without them a new version waits until every tab is closed.
+        skipWaiting: true,
+        clientsClaim: true,
         cleanupOutdatedCaches: true,
         globPatterns: ["**/*.{js,css,html,svg,png,woff2}"],
         runtimeCaching: [

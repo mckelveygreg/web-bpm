@@ -13,6 +13,7 @@ import { useMetronome } from "../hooks/useMetronome";
 import { usePictureInPicture } from "../hooks/usePictureInPicture";
 import { rememberedLiveView, rememberLiveView, type LiveView } from "../live-view";
 import { microphoneProblem } from "../microphone-problem";
+import { rememberedRecordingChoice } from "../recording-choice";
 import { useCurrentSession } from "../session-context";
 import styles from "./LivePage.module.css";
 
@@ -44,7 +45,7 @@ export default function LivePage({ onNotice }: LivePageProps) {
   const handleStart = useCallback(async () => {
     onNotice(null);
     try {
-      await start(true);
+      await start(rememberedRecordingChoice());
     } catch (err) {
       onNotice({ message: microphoneProblem(err), kind: "problem" });
     }

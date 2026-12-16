@@ -11,6 +11,8 @@ export interface UseSessionReturn {
   isStarting: boolean;
   /** Stop was pressed and the recording is still finishing. */
   isStopping: boolean;
+  /** A stopped session isn't on the device yet. Another may already be running. */
+  isSaving: boolean;
   isActive: boolean;
   audioLevel: number;
   /** Remembered on the device. Null when there is none. */
@@ -33,6 +35,7 @@ export function useSession(): UseSessionReturn {
 
   const [isStarting, setIsStarting] = useState(false);
   const [isStopping, setIsStopping] = useState(false);
+  const [unsavedCount, setUnsavedCount] = useState(0);
   const [elapsed, setElapsed] = useState(0);
 
   const startTimeRef = useRef(0);
@@ -62,7 +65,11 @@ export function useSession(): UseSessionReturn {
       const stream = await startAnalyzer().finally(() => setIsStarting(false));
 
       if (recordAudio) {
-        startRecording(stream);
+        try {
+          startRecording(stream);
+        } catch {
+          // This browser can't record — the tempo is still worth having
+        }
       }
 
       const timer = setInterval(() => {
@@ -109,18 +116,23 @@ export function useSession(): UseSessionReturn {
     void wakeLockRef.current?.release();
     wakeLockRef.current = null;
 
-    // Await the audio blob before stopping the BPM analyzer (which kills
-    // the stream). MediaRecorder needs the stream alive to flush final data.
-    if (recordAudioRef.current) {
-      // A second stop would close the audio, and let a new session begin, too early.
-      setIsStopping(true);
-      const blob = await stopRecording().finally(() => setIsStopping(false));
-      session.audioBlob = blob ?? undefined;
-    }
+    setUnsavedCount((count) => count + 1);
+    try {
+      // Await the audio blob before stopping the BPM analyzer (which kills
+      // the stream). MediaRecorder needs the stream alive to flush final data.
+      if (recordAudioRef.current) {
+        // A second stop would close the audio, and let a new session begin, too early.
+        setIsStopping(true);
+        const blob = await stopRecording().finally(() => setIsStopping(false));
+        session.audioBlob = blob ?? undefined;
+      }
 
-    await stopAnalyzer();
-    await saveSession(session);
-    return session;
+      await stopAnalyzer();
+      await saveSession(session);
+      return session;
+    } finally {
+      setUnsavedCount((count) => count - 1);
+    }
   }, [stopAnalyzer, getTimeSeries, stopRecording, targetBpm]);
 
   return {
@@ -129,6 +141,7 @@ export function useSession(): UseSessionReturn {
     timeSeries: bpm.timeSeries,
     isStarting,
     isStopping,
+    isSaving: unsavedCount > 0,
     isActive: bpm.isActive,
     audioLevel: bpm.audioLevel,
     targetBpm,
