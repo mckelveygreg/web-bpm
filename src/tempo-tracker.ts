@@ -91,12 +91,19 @@ export function createTempoTracker({ sampleRate, targetBpm }: TempoTrackerOption
 
 /** Fourier magnitude of the attacks at one pulse rate, given in cycles per frame. */
 function pulseStrength(windowed: number[], cyclesPerFrame: number): number {
-  const step = 2 * Math.PI * cyclesPerFrame;
+  // Turning a unit vector by a fixed angle each frame avoids a sine and cosine per sample.
+  const turnRe = Math.cos(2 * Math.PI * cyclesPerFrame);
+  const turnIm = Math.sin(2 * Math.PI * cyclesPerFrame);
+  let unitRe = 1;
+  let unitIm = 0;
   let re = 0;
   let im = 0;
-  for (let i = 0; i < windowed.length; i++) {
-    re += windowed[i]! * Math.cos(step * i);
-    im += windowed[i]! * Math.sin(step * i);
+  for (const value of windowed) {
+    re += value * unitRe;
+    im += value * unitIm;
+    const nextRe = unitRe * turnRe - unitIm * turnIm;
+    unitIm = unitRe * turnIm + unitIm * turnRe;
+    unitRe = nextRe;
   }
   return Math.hypot(re, im);
 }
