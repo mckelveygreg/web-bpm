@@ -15,3 +15,8 @@ export function driftFrom(bpm: number | null, targetBpm: number | null): Drift |
   if (bpm > targetBpm) return { amount: `+${distance}`, label: "ahead", color: "#ff9800" };
   return { amount: `−${distance}`, label: "behind", color: "#4fc3f7" };
 }
+
+/** The drift as the app says it: "3 ahead", "2 behind" or "On target". */
+export function driftInWords({ amount, label }: Drift): string {
+  return label === "on target" ? "On target" : `${amount.slice(1)} ${label}`;
+}

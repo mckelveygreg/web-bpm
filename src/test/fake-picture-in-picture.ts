@@ -8,7 +8,8 @@ export function installFakePictureInPicture() {
 
   const canvas = new Proxy({} as Record<string, unknown>, {
     get: (target, name) => {
-      if (name === "fillText") return (text: string) => drawn.push(text);
+      if (name === "fillText" || name === "strokeText") return (text: string) => drawn.push(text);
+      if (name === "measureText") return (text: string) => ({ width: text.length * 100 });
       if (name === "fillRect") {
         // Painting the background starts a new drawing.
         return () => {
