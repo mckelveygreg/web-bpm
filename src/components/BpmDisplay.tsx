@@ -1,7 +1,7 @@
 import { Box, LinearProgress, Typography } from "@mui/material";
 import { keyframes } from "@emotion/react";
 import { beatStatus } from "../beat-status";
-import { drift } from "../drift";
+import { driftFrom } from "../drift";
 
 interface BpmDisplayProps {
   isActive: boolean;
@@ -31,7 +31,7 @@ export default function BpmDisplay({
   audioLevel,
 }: BpmDisplayProps) {
   const { color, label } = beatStatus(bpm, isStable);
-  const difference = drift(bpm, targetBpm);
+  const drift = driftFrom(bpm, targetBpm);
 
   return (
     <Box
@@ -62,11 +62,11 @@ export default function BpmDisplay({
             BPM
           </Typography>
         </Box>
-        {difference && (
-          <Box sx={{ color: difference.color, minWidth: 100 }}>
-            <Typography sx={bigNumber}>{difference.amount}</Typography>
+        {drift && (
+          <Box sx={{ color: drift.color, minWidth: 100 }}>
+            <Typography sx={bigNumber}>{drift.amount}</Typography>
             <Typography variant="h6" sx={{ mt: 0.5 }}>
-              {difference.label}
+              {drift.label}
             </Typography>
           </Box>
         )}

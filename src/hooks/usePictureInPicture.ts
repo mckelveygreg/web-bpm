@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { beatStatus } from "../beat-status";
-import { drift } from "../drift";
+import { driftFrom } from "../drift";
 
 interface PipState {
   bpm: number | null;
@@ -34,11 +34,11 @@ function drawFrame(ctx: CanvasRenderingContext2D, state: PipState) {
   ctx.stroke();
 
   // BPM number
-  const difference = drift(bpm, targetBpm);
-  const bpmX = difference ? w * 0.34 : w / 2;
+  const drift = driftFrom(bpm, targetBpm);
+  const bpmX = drift ? w * 0.34 : w / 2;
   const bpmText = bpm ? bpm.toFixed(1) : "—";
   ctx.fillStyle = bpm ? TEXT_COLOR : "#666666";
-  ctx.font = difference ? BIG_FONT_BESIDE_DRIFT : "bold 120px Roboto, Helvetica, Arial, sans-serif";
+  ctx.font = drift ? BIG_FONT_BESIDE_DRIFT : "bold 120px Roboto, Helvetica, Arial, sans-serif";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.fillText(bpmText, bpmX, h / 2 - 20);
@@ -48,11 +48,11 @@ function drawFrame(ctx: CanvasRenderingContext2D, state: PipState) {
   ctx.font = "32px Roboto, Helvetica, Arial, sans-serif";
   ctx.fillText("BPM", bpmX, h / 2 + 50);
 
-  if (difference) {
-    ctx.fillStyle = difference.color;
-    ctx.fillText(difference.label, w * 0.8, h / 2 + 50);
+  if (drift) {
+    ctx.fillStyle = drift.color;
+    ctx.fillText(drift.label, w * 0.8, h / 2 + 50);
     ctx.font = BIG_FONT_BESIDE_DRIFT;
-    ctx.fillText(difference.amount, w * 0.8, h / 2 - 20);
+    ctx.fillText(drift.amount, w * 0.8, h / 2 - 20);
   }
 
   // Stability indicator dot + label
