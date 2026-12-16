@@ -21,12 +21,29 @@ test("leaving the page fades the reference tone out before closing its audio", (
   fireEvent.click(screen.getByRole("button", { name: "A" }));
   vi.advanceTimersByTime(1000);
   const [ctx] = FakeAudioContext.instances;
-  expect(ctx!.gains[0]!.gain.value).toBeGreaterThan(0);
+  const playing = ctx!.level;
+  expect(playing).toBeGreaterThan(0);
 
   unmount();
-  expect(ctx!.closed).toBe(false);
+  vi.advanceTimersByTime(10);
+  expect(ctx!.level).toBeGreaterThan(0);
+  expect(ctx!.level).toBeLessThan(playing);
   vi.advanceTimersByTime(1000);
 
   expect(ctx!.closed).toBe(true);
   expect(ctx!.levelAtClose).toBe(0);
+});
+
+test("coming back shows no tone playing, and tones still work", () => {
+  const first = render(<TunerPage />);
+  fireEvent.click(screen.getByRole("button", { name: "A" }));
+  first.unmount();
+
+  render(<TunerPage />);
+  expect(screen.getByText("Reference tones")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "A" }));
+  vi.advanceTimersByTime(1000);
+
+  expect(screen.getByText("Playing A")).toBeTruthy();
+  expect(FakeAudioContext.instances.map((ctx) => ctx.level > 0)).toEqual([false, true]);
 });

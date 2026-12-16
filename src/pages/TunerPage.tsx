@@ -19,8 +19,8 @@ const NATURAL_NOTES = [
 ] as const;
 
 const TONE_FADE = 0.05; // seconds
-// Comfortably longer than the fade, so closing never cuts it short.
-const TONE_CLOSE_DELAY_MS = 200;
+// Leaves slack after the fade, so closing never cuts it short.
+const TONE_CLOSE_DELAY_MS = TONE_FADE * 1000 + 150;
 
 const SEMITONE = Math.pow(2, 1 / 12);
 

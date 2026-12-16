@@ -7,9 +7,8 @@ export class FakeAudioContext {
 
   readonly destination = {};
   readonly oscillators: FakeOscillator[] = [];
-  readonly gains: FakeGain[] = [];
   closed = false;
-  /** Loudest gain still sounding at the moment the context closed. */
+  /** Output level at the moment the context closed. */
   levelAtClose: number | null = null;
   private readonly createdAt = Date.now();
 
@@ -21,6 +20,17 @@ export class FakeAudioContext {
     return (Date.now() - this.createdAt) / 1000;
   }
 
+  /** How loud the output is right now. */
+  get level() {
+    if (this.closed) return 0;
+    return Math.max(
+      0,
+      ...this.oscillators
+        .filter((osc) => osc.stopTime > this.currentTime)
+        .map((osc) => osc.output?.gain.value ?? 0),
+    );
+  }
+
   createOscillator() {
     const osc = new FakeOscillator();
     this.oscillators.push(osc);
@@ -28,13 +38,11 @@ export class FakeAudioContext {
   }
 
   createGain() {
-    const gain = new FakeGain(this);
-    this.gains.push(gain);
-    return gain;
+    return new FakeGain(this);
   }
 
   async close() {
-    this.levelAtClose = Math.max(0, ...this.gains.map((g) => g.gain.value));
+    this.levelAtClose = this.level;
     this.closed = true;
   }
 }
@@ -42,11 +50,16 @@ export class FakeAudioContext {
 class FakeOscillator {
   type = "sine";
   readonly frequency = { value: 440 };
-  connect<T>(node: T) {
-    return node;
+  output: FakeGain | null = null;
+  stopTime = Infinity;
+  connect(gain: FakeGain) {
+    this.output = gain;
+    return gain;
   }
   start() {}
-  stop() {}
+  stop(time: number) {
+    this.stopTime = time;
+  }
 }
 
 class FakeGain {
