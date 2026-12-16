@@ -1,40 +1,53 @@
-type UpdateServiceWorker = (reloadPage?: boolean) => Promise<void>;
+import { useSyncExternalStore } from "react";
 
-let updateServiceWorker: UpdateServiceWorker | null = null;
-let swRegistration: ServiceWorkerRegistration | null = null;
-let updateReady = false;
+/** A newer version is on the device, and shows once the page reloads. */
+let isReady = false;
+const listeners = new Set<() => void>();
 
-export function setPwaUpdateService(fn: UpdateServiceWorker) {
-  updateServiceWorker = fn;
+function setReady(ready: boolean) {
+  isReady = ready;
+  for (const listener of listeners) listener();
 }
 
-export function setPwaRegistration(registration?: ServiceWorkerRegistration) {
-  swRegistration = registration ?? null;
+function subscribe(listener: () => void) {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
 }
 
-export function markPwaUpdateReady() {
-  updateReady = true;
+export function useIsUpdateReady(): boolean {
+  return useSyncExternalStore(subscribe, () => isReady);
 }
 
-export async function refreshToLatestVersion(): Promise<boolean> {
-  if (swRegistration) {
-    await swRegistration.update();
-  }
-
-  if (!updateServiceWorker || !updateReady) {
-    return false;
-  }
-
-  await updateServiceWorker(true);
-  updateReady = false;
-  return true;
+export function markUpdateReady() {
+  setReady(true);
 }
 
-export async function hardRefreshApp() {
-  if ("caches" in window) {
-    const keys = await caches.keys();
-    await Promise.all(keys.map((key) => caches.delete(key)));
-  }
-
+/** Reloads into the newer version. Anything the page is doing is lost. */
+export function loadUpdate() {
+  setReady(false);
   window.location.reload();
+}
+
+/**
+ * Looks for a newer version and downloads it, without reloading. Resolves once
+ * it is ready, or at once if there is none. Rejects when offline.
+ */
+export async function checkForUpdate(): Promise<void> {
+  // Without a service worker, every visit already loads the latest version.
+  const registration = await navigator.serviceWorker?.getRegistration();
+  if (!registration || isReady) return;
+
+  await registration.update();
+  const worker = registration.installing ?? registration.waiting;
+  if (!worker) return;
+
+  await new Promise<void>((resolve, reject) => {
+    const settle = () => {
+      if (worker.state === "activated") resolve();
+      if (worker.state === "redundant") reject(new Error("The update didn't install"));
+    };
+    worker.addEventListener("statechange", settle);
+    settle();
+  });
+  markUpdateReady();
 }

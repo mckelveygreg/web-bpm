@@ -58,16 +58,17 @@ export async function toggleSessionStarred(id: string): Promise<boolean> {
   return session.starred;
 }
 
-export async function deleteUnstarredSessions(): Promise<number> {
+/** Deletes these sessions together, except any that have been starred since they were listed. */
+export async function deleteUnstarredSessions(ids: string[]): Promise<void> {
   const db = await getDb();
-  const all = await db.getAll("sessions");
-  const toDelete = all.filter((s) => !s.starred);
   const tx = db.transaction("sessions", "readwrite");
-  for (const s of toDelete) {
-    void tx.store.delete(s.id);
-  }
-  await tx.done;
-  return toDelete.length;
+  await Promise.all([
+    ...ids.map(async (id) => {
+      const session = await tx.store.get(id);
+      if (session && !session.starred) await tx.store.delete(id);
+    }),
+    tx.done,
+  ]);
 }
 
 export async function getSessionsStorageBreakdown(): Promise<{

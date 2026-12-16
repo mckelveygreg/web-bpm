@@ -6,9 +6,11 @@ import Notice, { type NoticeContent } from "./components/Notice";
 import LivePage from "./pages/LivePage";
 import SessionsPage from "./pages/SessionsPage";
 import SessionDetailPage from "./pages/SessionDetailPage";
+import SettingsPage from "./pages/SettingsPage";
 import TunerPage from "./pages/TunerPage";
 import InstallPrompt from "./components/InstallPrompt";
 import SessionProvider from "./components/SessionProvider";
+import UpdateLoader from "./components/UpdateLoader";
 import "./poster.css";
 
 export default function App() {
@@ -32,16 +34,18 @@ export default function App() {
           <main className="poster-screen">
             {screen === "live" && <LivePage onNotice={setNotice} />}
             {screen === "sessions" && !viewSessionId && (
-              <SessionsPage onViewSession={setViewSessionId} />
+              <SessionsPage onViewSession={setViewSessionId} onOpenSettings={() => goTo("settings")} />
             )}
             {screen === "sessions" && viewSessionId && (
               <SessionDetailPage sessionId={viewSessionId} />
             )}
             {screen === "tuner" && <TunerPage />}
+            {screen === "settings" && <SettingsPage />}
           </main>
           <Notice notice={notice} onDismiss={dismissNotice} />
         </div>
         <InstallPrompt />
+        <UpdateLoader isBusy={notice !== null || viewSessionId !== null} />
       </SessionProvider>
     </ThemeProvider>
   );

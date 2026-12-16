@@ -4,21 +4,13 @@ import PosterWord from "../components/PosterWord";
 import { formatClock } from "../format-clock";
 import {
   deleteSession,
-  deleteUnstarredSessions,
   getAllSessions,
-  getSessionsStorageBreakdown,
   toggleSessionStarred,
 } from "../services/db";
 import { givenName, sessionDate, sessionTempo } from "../session-summary";
 import { TRACE_HEIGHT, TRACE_WIDTH, tempoTrace } from "../tempo-trace";
 import type { Session } from "../types";
 import styles from "./SessionsPage.module.css";
-
-function formatBytes(bytes: number): string {
-  const units = ["B", "KB", "MB", "GB"];
-  const i = bytes && Math.floor(Math.log(bytes) / Math.log(1024));
-  return `${(bytes / 1024 ** i).toFixed(i === 0 ? 0 : 1)} ${units[i]}`;
-}
 
 interface RowProps {
   session: Session;
@@ -73,21 +65,19 @@ const Row = memo(function Row({ session, onView, onToggleStar, onDelete }: RowPr
 
 interface SessionsPageProps {
   onViewSession: (id: string) => void;
+  onOpenSettings: () => void;
 }
 
-export default function SessionsPage({ onViewSession }: SessionsPageProps) {
+export default function SessionsPage({ onViewSession, onOpenSettings }: SessionsPageProps) {
   /** Null until they are read. Their audio stays on disk until it is played. */
   const [sessions, setSessions] = useState<Session[] | null>(null);
-  const [totalBytes, setTotalBytes] = useState(0);
   const [hasFailed, setHasFailed] = useState(false);
-  /** What to delete once it is confirmed: one session, or every unstarred one. */
-  const [deleting, setDeleting] = useState<string | "unstarred" | null>(null);
+  /** The session to delete once it is confirmed. */
+  const [deleting, setDeleting] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
-      const [all, storage] = await Promise.all([getAllSessions(), getSessionsStorageBreakdown()]);
-      setSessions(all);
-      setTotalBytes(storage.totalBytes);
+      setSessions(await getAllSessions());
     } catch {
       setHasFailed(true);
     }
@@ -107,27 +97,21 @@ export default function SessionsPage({ onViewSession }: SessionsPageProps) {
   );
 
   const confirmDelete = async () => {
-    if (deleting === "unstarred") await deleteUnstarredSessions();
-    else if (deleting) await deleteSession(deleting);
+    if (deleting) await deleteSession(deleting);
     setDeleting(null);
     await load();
   };
 
-  if (hasFailed) {
-    return <p role="status" className={styles.failed}>Saved sessions can't be opened.</p>;
-  }
-  if (!sessions) return null;
-
-  const unstarred = sessions.filter(({ starred }) => !starred).length;
-
   return (
     <div className={styles.page}>
-      {sessions.length === 0 ? (
+      {hasFailed && <p role="status" className={styles.failed}>Saved sessions can't be opened.</p>}
+      {sessions?.length === 0 && (
         <div className={styles.empty}>
           <PosterWord>No sessions</PosterWord>
           <p>Go to Live and press Start. When you press Stop, the session is saved here.</p>
         </div>
-      ) : (
+      )}
+      {sessions && sessions.length > 0 && (
         <ul className={styles.list}>
           {sessions.map((session) => (
             <Row
@@ -141,28 +125,15 @@ export default function SessionsPage({ onViewSession }: SessionsPageProps) {
         </ul>
       )}
 
-      {sessions.length > 0 && (
-        <div className={styles.foot}>
-          <span>{formatBytes(totalBytes)} used</span>
-          {unstarred > 0 && (
-            <button
-              type="button"
-              className={`poster-button ${styles.end}`}
-              onClick={() => setDeleting("unstarred")}
-            >
-              Delete unstarred
-            </button>
-          )}
-        </div>
-      )}
+      <div className={styles.foot}>
+        <button type="button" className={`poster-button ${styles.end}`} onClick={onOpenSettings}>
+          Settings
+        </button>
+      </div>
 
       {deleting && (
         <ConfirmDialog
-          question={
-            deleting === "unstarred"
-              ? `Delete ${unstarred} unstarred session${unstarred === 1 ? "" : "s"} for good?`
-              : "Delete this session for good?"
-          }
+          question="Delete this session for good?"
           action="Delete"
           onConfirm={confirmDelete}
           onCancel={() => setDeleting(null)}

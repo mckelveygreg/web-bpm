@@ -32,6 +32,13 @@ export function useAudioRecorder(): AudioRecorderState & AudioRecorderActions {
   const mimeTypeRef = useRef("");
   const stopResolveRef = useRef<((blob: Blob | null) => void) | null>(null);
 
+  const takeRecording = useCallback((): Blob | null => {
+    const chunks = chunksRef.current;
+    chunksRef.current = [];
+    if (chunks.length === 0) return null;
+    return new Blob(chunks, { type: mimeTypeRef.current || "audio/webm" });
+  }, []);
+
   const startRecording = useCallback((stream: MediaStream) => {
     chunksRef.current = [];
 
@@ -54,19 +61,18 @@ export function useAudioRecorder(): AudioRecorderState & AudioRecorderActions {
     };
 
     recorder.onstop = () => {
-      const blob = new Blob(chunksRef.current, {
-        type: mimeTypeRef.current || "audio/webm",
-      });
-      chunksRef.current = [];
       if (stopResolveRef.current) {
-        stopResolveRef.current(blob);
+        stopResolveRef.current(takeRecording());
         stopResolveRef.current = null;
+      } else if (recorderRef.current === recorder) {
+        // It ended by itself, as when the microphone is unplugged. What it has waits for the stop.
+        setIsRecording(false);
       }
     };
 
     recorder.start(1000); // collect chunks every second
     setIsRecording(true);
-  }, []);
+  }, [takeRecording]);
 
   const stopRecording = useCallback((): Promise<Blob | null> => {
     if (recorderRef.current && recorderRef.current.state !== "inactive") {
@@ -78,8 +84,8 @@ export function useAudioRecorder(): AudioRecorderState & AudioRecorderActions {
       });
     }
     setIsRecording(false);
-    return Promise.resolve(null);
-  }, []);
+    return Promise.resolve(takeRecording());
+  }, [takeRecording]);
 
   return { isRecording, startRecording, stopRecording };
 }

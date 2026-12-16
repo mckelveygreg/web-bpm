@@ -2,7 +2,7 @@ import { formatClock } from "../format-clock";
 import { useCurrentSession } from "../session-context";
 import styles from "./TopBar.module.css";
 
-export type Screen = "live" | "sessions" | "tuner";
+export type Screen = "live" | "sessions" | "tuner" | "settings";
 
 interface TopBarProps {
   /** The screen showing, which needs no way to itself. Null inside a saved session. */
