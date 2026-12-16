@@ -24,7 +24,7 @@ export interface UseSessionReturn {
   isRecordingAudio: boolean;
   metadata: SessionMetadata;
   setMetadata: React.Dispatch<React.SetStateAction<SessionMetadata>>;
-  start: (recordAudio: boolean, targetBpm: number) => Promise<void>;
+  start: (recordAudio: boolean, targetBpm: number | null) => Promise<void>;
   stop: () => Promise<Session>;
 }
 
@@ -73,7 +73,7 @@ export function useSession(): UseSessionReturn {
   }, []);
 
   const start = useCallback(
-    async (recordAudio: boolean, targetBpm: number) => {
+    async (recordAudio: boolean, targetBpm: number | null) => {
       sessionIdRef.current = uuidv4();
       recordAudioRef.current = recordAudio;
       targetBpmRef.current = targetBpm;

@@ -81,6 +81,26 @@ it("saves the whole session after visits to every other tab", async () => {
   expect(saved.bpmTimeSeries.at(-1)!.bpm).toBeCloseTo(117, 0);
 });
 
+it("starts without a target, settles, and saves the tempo with no target", async () => {
+  fireEvent.change(screen.getByLabelText("Target BPM"), { target: { value: "" } });
+  await press("Start Session");
+  expect(screen.getByText("Listening")).toBeTruthy();
+
+  await bandPlays(6);
+  expect(screen.getByText("117.0")).toBeTruthy();
+  expect(screen.getByText("Settling")).toBeTruthy();
+  expect(screen.queryByText(/ahead|behind|on target/)).toBeNull();
+
+  await bandPlays(4);
+  expect(screen.getByText("117.0")).toBeTruthy();
+  expect(screen.getByText("Locked")).toBeTruthy();
+
+  await press("Stop");
+  const saved = vi.mocked(saveSession).mock.calls[0]![0];
+  expect(saved.targetBpm).toBeNull();
+  expect(saved.bpmTimeSeries.at(-1)!.bpm).toBeCloseTo(117, 0);
+});
+
 it("says on the other tabs that a session is running", async () => {
   const runningNotice = () => screen.queryByRole("button", { name: "Live · running" });
 

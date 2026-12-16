@@ -123,7 +123,7 @@ export default function LiveControls({
 
           <TextField
             label="Target BPM"
-            helperText={targetBpm ? undefined : "Type a tempo or tap along to start"}
+            helperText={targetBpm ? undefined : "Optional. Type a tempo or tap along"}
             type="number"
             size="small"
             slotProps={{
@@ -246,7 +246,7 @@ export default function LiveControls({
             size="large"
             startIcon={<PlayArrowIcon />}
             onClick={() => onStart(recordAudio)}
-            disabled={!targetBpm || isStarting}
+            disabled={isStarting}
             fullWidth
           >
             Start Session

@@ -61,7 +61,6 @@ export default function LivePage({ onNotice }: LivePageProps) {
 
   const handleStart = useCallback(
     async (recordAudio: boolean) => {
-      if (targetBpm === null) return;
       // The microphone would track the metronome instead of the band.
       stopMetronome();
       try {

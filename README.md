@@ -9,7 +9,7 @@ A mobile-first progressive web app for tracking beats per minute in realtime. Bu
 
 ## Features
 
-- **Realtime BPM detection** — Set or tap a target tempo, then see how far the band drifts from it. Works without drums
+- **Realtime BPM detection** — See the band's tempo, and how far it drifts from a target if you set one. Works without drums
 - **Live time-series graph** — Rolling chart shows BPM over the last few minutes so you can spot drift
 - **Stability indicator** — Visual feedback (red → yellow → green) shows how locked-in the tempo is
 - **Target BPM reference** — The target tempo shows as a reference line on the graph
@@ -70,9 +70,9 @@ yarn test:browser
 
 ### Tempo tracking
 
-`src/tempo-tracker.ts` takes microphone audio and a target tempo. It measures how strongly notes are attacked over time, then finds the tempo within 15% of the target that best fits the last 8 seconds. A longer window is steadier; a shorter one reacts faster.
+`src/tempo-tracker.ts` takes microphone audio and, if there is one, a target tempo. It measures how strongly notes are attacked over time, then finds the tempo that best fits the last 8 seconds: within 15% of the target, or from 60 to 180 BPM without one. A longer window is steadier; a shorter one reacts faster.
 
-`yarn accuracy` scores it against real recordings. They are private, so the `recordings/` folder is ignored by git and this check doesn't run in CI. A git worktree without its own copy uses the main checkout's. Each recording needs two files:
+`yarn accuracy` scores it against real recordings, with and without a target. They are private, so the `recordings/` folder is ignored by git and this check doesn't run in CI. A git worktree without its own copy uses the main checkout's. Each recording needs two files:
 
 - `recordings/wav/<name>.wav`: 16-bit mono, for example from `afconvert -f WAVE -d LEI16@48000 -c 1 in.m4a out.wav`
 - `recordings/beats/<name>.pulse.txt`: reference times in seconds, one per line, two per beat (the boom and the chuck)

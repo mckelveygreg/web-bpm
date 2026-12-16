@@ -1,16 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { createTempoTracker, type TempoReading, type TempoTracker } from "../tempo-tracker";
+import { createTempoTracker, NO_READING, type TempoReading, type TempoTracker } from "../tempo-tracker";
 import { openMicrophone, type Microphone } from "../microphone";
 import type { BpmDataPoint } from "../types";
 import audioTapUrl from "./audio-tap-worklet.js?url&no-inline";
 
-const LOCKED_CONFIDENCE = 0.5;
 const SERIES_INTERVAL_MS = 1000;
 const MAX_SERIES_POINTS = 3 * 60 * 60; // three hours at one point a second
 const LEVEL_SMOOTHING = 0.6;
 
 const CANCELLED = "Session start was cancelled";
-const NO_READING: TempoReading = { bpm: null, confidence: 0 };
 
 function loudness(samples: Float32Array): number {
   const energy = samples.reduce((sum, v) => sum + v * v, 0);
@@ -42,7 +40,7 @@ export function useTempoAnalyzer() {
   useEffect(() => () => void disconnect(), [disconnect]);
 
   const start = useCallback(
-    async (targetBpm: number): Promise<MediaStream> => {
+    async (targetBpm: number | null): Promise<MediaStream> => {
       const microphone = openMicrophone();
       microphoneRef.current = microphone;
 
@@ -128,7 +126,7 @@ export function useTempoAnalyzer() {
 
   return {
     currentBpm: reading.bpm,
-    isStable: reading.confidence > LOCKED_CONFIDENCE,
+    isStable: reading.isSteady,
     timeSeries,
     isActive,
     audioLevel,
