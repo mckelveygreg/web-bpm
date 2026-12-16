@@ -53,7 +53,7 @@ We follow [Conventional Commits](https://www.conventionalcommits.org/):
 feat: add target BPM input field
 fix: prevent audio context from leaking on unmount
 docs: update browser compatibility table
-chore: bump realtime-bpm-analyzer to 5.1.0
+chore: bump idb to 8.0.3
 ```
 
 Prefix types: `feat`, `fix`, `docs`, `chore`, `refactor`, `test`, `style`, `perf`.

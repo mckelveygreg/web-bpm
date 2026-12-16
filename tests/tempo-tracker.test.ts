@@ -1,0 +1,80 @@
+import { describe, expect, it } from "vitest";
+import { listen } from "./support/listen";
+import { boomChuck, createNoise } from "./support/synth";
+
+const SAMPLE_RATE = 48000;
+
+describe("tempo tracker", () => {
+  it("reads a steady tempo when the target is a few BPM off", () => {
+    const audio = boomChuck({ sampleRate: SAMPLE_RATE, seconds: 20, bpmAt: () => 117 });
+
+    const last = listen(audio, SAMPLE_RATE, 122).at(-1)!;
+
+    expect(last.bpm).toBeGreaterThan(116.5);
+    expect(last.bpm).toBeLessThan(117.5);
+  });
+
+  it.each([
+    ["silence", 0],
+    ["room noise", 0.003],
+    ["loud noise", 0.2],
+  ])("hears no tempo in %s", (_, level) => {
+    const noise = createNoise();
+    const audio = Float32Array.from({ length: SAMPLE_RATE * 20 }, () => noise() * level);
+
+    const readings = listen(audio, SAMPLE_RATE, 120);
+
+    expect(readings.length).toBeGreaterThan(0);
+    expect(readings.every((r) => r.bpm === null && r.confidence < 0.5)).toBe(true);
+  });
+
+  it("is confident in a steady rhythm", () => {
+    const audio = boomChuck({ sampleRate: SAMPLE_RATE, seconds: 20, bpmAt: () => 117 });
+
+    expect(listen(audio, SAMPLE_RATE, 117).at(-1)!.confidence).toBeGreaterThan(0.9);
+  });
+
+  it("shows a 3 BPM speed-up, half of it within 5 seconds", () => {
+    const changeAt = 20;
+    const audio = boomChuck({
+      sampleRate: SAMPLE_RATE,
+      seconds: 35,
+      bpmAt: (t) => (t < changeAt ? 117 : 120),
+    });
+
+    const readings = listen(audio, SAMPLE_RATE, 117);
+    const bpmAfter = (delay: number) => readings.find((r) => r.seconds >= changeAt + delay)!.bpm!;
+
+    expect(Math.abs(bpmAfter(0) - 117)).toBeLessThan(0.5);
+    expect(bpmAfter(5)).toBeGreaterThan(118.5);
+    expect(Math.abs(bpmAfter(9) - 120)).toBeLessThan(0.5);
+  });
+
+  it("gives a first tempo within 5 seconds", () => {
+    const audio = boomChuck({ sampleRate: SAMPLE_RATE, seconds: 10, bpmAt: () => 117 });
+
+    const first = listen(audio, SAMPLE_RATE, 120).find((r) => r.bpm !== null)!;
+
+    expect(first.seconds).toBeLessThan(5);
+    expect(Math.abs(first.bpm! - 117)).toBeLessThan(2);
+  });
+
+  it("works with a quiet 44.1 kHz microphone", () => {
+    const audio = boomChuck({ sampleRate: 44100, seconds: 15, bpmAt: () => 92, gain: 0.02 });
+
+    const last = listen(audio, 44100, 95).at(-1)!;
+
+    expect(Math.abs(last.bpm! - 92)).toBeLessThan(0.5);
+  });
+
+  it.each([
+    [100, 120],
+    [90, 120],
+    [145, 120],
+    [117, 100],
+  ])("reports no tempo when playing at %i with the target at %i", (actual, targetBpm) => {
+    const audio = boomChuck({ sampleRate: SAMPLE_RATE, seconds: 20, bpmAt: () => actual });
+
+    expect(listen(audio, SAMPLE_RATE, targetBpm).at(-1)!.bpm).toBeNull();
+  });
+});
