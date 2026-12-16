@@ -11,19 +11,19 @@ function session(bpms: (number | null)[], targetBpm: number | null, duration = 1
 
 describe("saved session graph", () => {
   test("leaves room around the tempos that were played", () => {
-    expect(graphRange(session([110, null, 114], null))).toMatchObject({ minBpm: 105, maxBpm: 119 });
+    expect(graphRange(session([110, null, 114], null))).toMatchObject({ yMin: 105, yMax: 119 });
   });
 
   test("keeps a target the band never reached in view", () => {
-    expect(graphRange(session([110, 114], 130))).toMatchObject({ minBpm: 105, maxBpm: 135 });
+    expect(graphRange(session([110, 114], 130))).toMatchObject({ yMin: 105, yMax: 135 });
   });
 
   test("centres on the target when no tempo was heard", () => {
-    expect(graphRange(session([null, null], 100))).toMatchObject({ minBpm: 95, maxBpm: 105 });
+    expect(graphRange(session([null, null], 100))).toMatchObject({ yMin: 95, yMax: 105 });
   });
 
   test("shows ordinary tempos when there is neither a tempo nor a target", () => {
-    expect(graphRange(session([null], null))).toMatchObject({ minBpm: 100, maxBpm: 140 });
+    expect(graphRange(session([null], null))).toMatchObject({ yMin: 100, yMax: 140 });
   });
 
   test("covers the whole session, so every moment of the audio has a place", () => {

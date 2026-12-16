@@ -72,7 +72,7 @@ export default function SessionDetailPage({
     );
   }
 
-  const { endSeconds, minBpm: graphMin, maxBpm: graphMax } = graphRange(session);
+  const { endSeconds, yMin, yMax } = graphRange(session);
 
   return (
     <Box sx={{ px: 2, py: 1, overflow: "auto", height: "100%" }}>
@@ -111,8 +111,8 @@ export default function SessionDetailPage({
             ]}
             yAxis={[
               {
-                min: graphMin,
-                max: graphMax,
+                min: yMin,
+                max: yMax,
                 label: "BPM",
               },
             ]}
@@ -139,7 +139,7 @@ export default function SessionDetailPage({
               />
             )}
             {session.audioBlob && (
-              <ChartPlayhead position={position} endSeconds={endSeconds} onSeek={seek} />
+              <ChartPlayhead position={position} onSeek={seek} />
             )}
           </LineChart>
         </Box>

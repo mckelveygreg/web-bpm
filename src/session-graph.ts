@@ -11,10 +11,10 @@ export function graphRange({
   const bpms = [...bpmTimeSeries.map((point) => point.bpm), targetBpm].filter(
     (bpm) => typeof bpm === "number",
   );
-  if (bpms.length === 0) return { endSeconds, minBpm: 100, maxBpm: 140 };
+  if (bpms.length === 0) return { endSeconds, yMin: 100, yMax: 140 };
   return {
     endSeconds,
-    minBpm: Math.min(...bpms) - BPM_PADDING,
-    maxBpm: Math.max(...bpms) + BPM_PADDING,
+    yMin: Math.min(...bpms) - BPM_PADDING,
+    yMax: Math.max(...bpms) + BPM_PADDING,
   };
 }
