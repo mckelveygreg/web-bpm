@@ -1,12 +1,16 @@
 # Coding standards
 
-For reviewers. Each rule is a judgement call the linter can't make.
+For reviewers. These are the rules the linter can't check.
+
+## Direct imports
+
+Import from the module that defines a thing. The linter catches `export *` files; also flag an `index.ts` of named re-exports.
 
 ## Async starts are cancellable
 
-Opening the microphone, loading a worklet and resuming audio all take time, and the first one waits on a permission prompt. The user can act before they finish.
+Opening the microphone, loading a worklet, resuming audio and keeping the screen awake all take time, and the first one waits on a permission prompt. The user can act before they finish.
 
-Review every `await` between the user's tap and the running microphone, audio or timer. Each start needs a test that holds it pending, then does each of these:
+Review every `await` between the user's tap and the running microphone, audio, timer or wake lock. Each start needs a test that holds it pending, then does each of these:
 
 | While it is pending | Expected once it settles |
 | --- | --- |

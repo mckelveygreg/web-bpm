@@ -6,7 +6,7 @@ Thanks for your interest in contributing! This project is a realtime BPM tracker
 
 1. Fork and clone the repo, then follow [Getting Started](README.md#getting-started)
 2. Create a branch from `main`
-3. Make your changes, with tests beside the code they cover
+3. Make your changes, with tests for what they do
 4. Run the [checks](README.md#check). CI runs the same ones
 5. Open a pull request against `main`
 

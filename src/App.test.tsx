@@ -164,3 +164,19 @@ it("says so on another tab when a session fails to save", async () => {
 
   expect(screen.getByText("Failed to save session")).toBeTruthy();
 });
+
+it.each([
+  ["you stop", () => press("Stop")],
+  ["the app closes", async () => cleanup()],
+])("lets the screen sleep when %s before the wake lock arrives", async (_, finish) => {
+  const lock = { release: vi.fn(async () => {}) };
+  let grant = (_lock: typeof lock) => {};
+  const request = () => new Promise<typeof lock>((resolve) => (grant = resolve));
+  vi.stubGlobal("navigator", Object.assign(Object.create(navigator), { wakeLock: { request } }));
+  await press("Start Session");
+
+  await finish();
+  await act(async () => grant(lock));
+
+  expect(lock.release).toHaveBeenCalledOnce();
+});

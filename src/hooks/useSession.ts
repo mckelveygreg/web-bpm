@@ -65,6 +65,7 @@ export function useSession(): UseSessionReturn {
   useEffect(() => {
     return () => {
       if (timerRef.current) clearInterval(timerRef.current);
+      timerRef.current = null;
       if (wakeLockRef.current) {
         void wakeLockRef.current.release();
       }
@@ -86,14 +87,18 @@ export function useSession(): UseSessionReturn {
         startRecording(stream);
       }
 
-      timerRef.current = setInterval(() => {
+      const timer = setInterval(() => {
         setElapsed(Date.now() - startTimeRef.current);
       }, 500);
+      timerRef.current = timer;
 
       // Request wake lock
       if ("wakeLock" in navigator) {
         try {
-          wakeLockRef.current = await navigator.wakeLock.request("screen");
+          const wakeLock = await navigator.wakeLock.request("screen");
+          // The session may have ended, or another begun, while waiting.
+          if (timerRef.current === timer) wakeLockRef.current = wakeLock;
+          else await wakeLock.release();
         } catch {
           // Wake lock not available or denied — continue without it
         }
