@@ -14,6 +14,9 @@ class FakeStream {
   getTracks() {
     return this.tracks;
   }
+  get active() {
+    return isLive(this);
+  }
 }
 
 const isLive = (stream: FakeStream) => stream.tracks.every((t) => t.readyState === "live");

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createTempoTracker, type TempoReading, type TempoTracker } from "../tempo-tracker";
+import { openMicrophone, type Microphone } from "../microphone";
 import type { BpmDataPoint } from "../types";
 import audioTapUrl from "./audio-tap-worklet.js?url&no-inline";
 
@@ -7,13 +8,6 @@ const LOCKED_CONFIDENCE = 0.5;
 const SERIES_INTERVAL_MS = 1000;
 const MAX_SERIES_POINTS = 3 * 60 * 60; // three hours at one point a second
 const LEVEL_SMOOTHING = 0.6;
-
-/** Browsers tune the mic for speech by default, which smears or removes music. */
-const MUSIC_MICROPHONE: MediaTrackConstraints = {
-  echoCancellation: false,
-  noiseSuppression: false,
-  autoGainControl: false,
-};
 
 const CANCELLED = "Session start was cancelled";
 const NO_READING: TempoReading = { bpm: null, confidence: 0 };
@@ -30,16 +24,13 @@ export function useTempoAnalyzer() {
   const [audioLevel, setAudioLevel] = useState(0);
 
   const audioContextRef = useRef<AudioContext | null>(null);
-  const streamRef = useRef<MediaStream | null>(null);
-  /** Changes on every disconnect, so a start still waiting can tell it was cancelled. */
-  const connectionRef = useRef(0);
+  const microphoneRef = useRef<Microphone | null>(null);
   const trackerRef = useRef<TempoTracker | null>(null);
   const timeSeriesRef = useRef<BpmDataPoint[]>([]);
 
   const disconnect = useCallback(async () => {
-    connectionRef.current++;
-    for (const track of streamRef.current?.getTracks() ?? []) track.stop();
-    streamRef.current = null;
+    microphoneRef.current?.close();
+    microphoneRef.current = null;
     trackerRef.current = null;
     const ctx = audioContextRef.current;
     audioContextRef.current = null;
@@ -50,23 +41,16 @@ export function useTempoAnalyzer() {
 
   const start = useCallback(
     async (targetBpm: number): Promise<MediaStream> => {
-      const connection = connectionRef.current;
-      const wasCancelled = () => connection !== connectionRef.current;
-
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: MUSIC_MICROPHONE });
-      if (wasCancelled()) {
-        // The page was left while the permission prompt was open.
-        for (const track of stream.getTracks()) track.stop();
-        throw new Error(CANCELLED);
-      }
-      streamRef.current = stream;
+      const microphone = openMicrophone();
+      microphoneRef.current = microphone;
 
       try {
+        const stream = await microphone.stream;
         const ctx = new AudioContext();
         audioContextRef.current = ctx;
         await ctx.resume();
         await ctx.audioWorklet.addModule(audioTapUrl);
-        if (wasCancelled()) throw new Error(CANCELLED);
+        if (microphoneRef.current !== microphone) throw new Error(CANCELLED);
 
         const newTracker = () => createTempoTracker({ sampleRate: ctx.sampleRate, targetBpm });
         trackerRef.current = newTracker();
@@ -106,22 +90,24 @@ export function useTempoAnalyzer() {
           setTimeSeries(timeSeriesRef.current);
         };
         ctx.createMediaStreamSource(stream).connect(tap);
+
+        setIsActive(true);
+        return stream;
       } catch (err) {
-        await disconnect();
+        // After a cancel, what is connected now may belong to a newer start.
+        if (microphoneRef.current === microphone) await disconnect();
         throw err;
       }
-
-      setIsActive(true);
-      return stream;
     },
     [disconnect],
   );
 
   const stop = useCallback(async () => {
-    await disconnect();
     setIsActive(false);
     setAudioLevel(0);
     setReading(NO_READING);
+    // Last, because a new start can begin while this is still closing.
+    await disconnect();
   }, [disconnect]);
 
   useEffect(() => {
