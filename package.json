@@ -25,23 +25,21 @@
     "fft.js": "^4.0.4",
     "idb": "^8.0.4",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1",
-    "uuid": "^13.0.2"
+    "react-dom": "^19.3.1"
   },
   "devDependencies": {
     "@playwright/test": "^1.66.0",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/react": "^16.3.3",
-    "@types/node": "^25.6.0",
+    "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
-    "@types/uuid": "^11.0.0",
     "@vitejs/plugin-react": "^6.3.1",
     "jsdom": "^31.3.0",
     "oxlint": "^1.98.0",
-    "typescript": "~6.0.3",
+    "typescript": "~7.0.2",
     "vite": "^8.4.3",
-    "vite-plugin-pwa": "^1.3.0",
-    "vitest": "^4.1.12"
+    "vite-plugin-pwa": "^2.0.0",
+    "vitest": "^5.1.2"
   }
 }

@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { v4 as uuidv4 } from "uuid";
 import { useTempoAnalyzer } from "./useTempoAnalyzer";
 import { useAudioRecorder } from "./useAudioRecorder";
 import { saveSession } from "../services/db";
@@ -68,7 +67,7 @@ export function useSession(): UseSessionReturn {
 
   const start = useCallback(
     async (recordAudio: boolean, targetBpm: number) => {
-      sessionIdRef.current = uuidv4();
+      sessionIdRef.current = crypto.randomUUID();
       recordAudioRef.current = recordAudio;
       targetBpmRef.current = targetBpm;
       startTimeRef.current = Date.now();
